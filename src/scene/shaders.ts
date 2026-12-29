@@ -71,6 +71,9 @@ float seaPattern(vec2 p){
   return 0.;
 }
 
+/** 地面图红色通道的低段是屋顶，高段是水 */
+float roofs(float r){ return clamp(r / .3, 0., 1.) * smoothstep(.42, .33, r); }
+
 void main(){
   vec3 n = normalize(vNormal);
   float dist = distance(vWorld, cameraPosition);
@@ -87,6 +90,9 @@ void main(){
   land = mix(land, uGreen, smoothstep(70., 260., rise + slope * 260.) * .92);
   land = mix(land, uBlue, smoothstep(330., 620., rise + slope * 160.) * .95);
   land = mix(land, mix(uGreen, uBlue, smoothstep(.45, .7, patchy)), mask.g * .62);
+  // 画不下的矮房子：远看是一片片屋顶，背光一侧压一道影子
+  float roof = roofs(mask.r) * inside;
+  float shaded = max(roofs(texture(uNear, (vWorld.xz + normalize(uSun.xz + 1e-4) * 6.) / uNearHalf * .5 + .5).r) * inside - roof, 0.);
   // 皴：顺着坡面的干笔
   float along = fbm(vec2(dot(vWorld.xz, normalize(vec2(-n.z, n.x) + 1e-4)) * .035, h * .012));
   float strokes = smoothstep(.52, .7, along) * smoothstep(.04, .3, slope);
@@ -94,7 +100,11 @@ void main(){
   // 点苔
   vec2 cell = vWorld.xz / 34.;
   float dots = smoothstep(.34, .2, distance(fract(cell), .5 + (vec2(hash(floor(cell)), hash(floor(cell) + 7.)) - .5) * .5));
-  land = mix(land, mix(uInk, uGreen, .35), dots * step(.62, hash(floor(cell) + 3.)) * smoothstep(60., 200., rise) * smoothstep(9000., 4000., dist) * (uMode == 4 ? 0. : .55));
+  land = mix(land, mix(uInk, uGreen, .35), dots * step(.62, hash(floor(cell) + 3.)) * smoothstep(60., 200., rise) * smoothstep(9000., 4000., dist) * (uMode == 4 ? 0. : .55) * (1. - roof));
+  float block = noise(vWorld.xz * .005), house = noise(vWorld.xz * .07);
+  vec3 tile = mix(mix(uBlue, uSilk, .28), mix(uGreen, uSilk, .2), block * .8);
+  land = mix(land, mix(tile, mix(uSilk, uOchre, .4), smoothstep(.45, .75, house) * .7), roof * .8);
+  land = mix(land, land * uShade, shaded * .8);
   float lit = sunlight(vWorld, n);
   land = wash(land, lit);
   land = snowed(land, vWorld, n.y - (1. - n.y) * 1.5, lit);
@@ -126,14 +136,15 @@ void main(){
 `
 
 export const cityVertex = /* glsl */ `
-in vec4 info;
-out vec3 vWorld; out vec3 vNormal; out vec4 vInfo; flat out float vKind;
-void main(){ vWorld = position; vNormal = normal; vInfo = vec4(info.xyz, fract(info.w)); vKind = floor(info.w); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
+in vec4 info, face; // face：法线 + 楼的大小
+out vec3 vWorld; out vec3 vNormal; out vec4 vInfo; flat out float vKind; out float vSize;
+void main(){ vWorld = position; vNormal = face.xyz; vSize = face.w * 127. * projectionMatrix[1][1] * 450.; // 除以距离就是在 900 像素高的画面上占多少像素
+  vInfo = vec4(info.xyz, fract(info.w)); vKind = floor(info.w); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
 `
 
 export const cityFragment = /* glsl */ `${common}
 uniform vec3 uSilk, uOchre, uGreen, uBlue, uInk;
-in vec3 vWorld; in vec3 vNormal; in vec4 vInfo; flat in float vKind;
+in vec3 vWorld; in vec3 vNormal; in vec4 vInfo; flat in float vKind; in float vSize;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outInfo;
 
@@ -149,7 +160,9 @@ float rule(float v, float step, float minPixels){
 void main(){
   vec3 n = normalize(vNormal);
   float dist = distance(vWorld, cameraPosition), seed = vInfo.w;
-  float r = fract(seed * 57.31), landmark = step(.965, seed);
+  float landmark = step(.965, seed);
+  float detail = smoothstep(3., 15., vSize / dist); // 远处的小楼不再逐栋刻画，颜色按街坊连成片
+  float r = mix(noise(vWorld.xz * .005), fract(seed * 57.31), max(detail, .25));
   float lit = sunlight(vWorld, n);
   vec3 color; float lamp = 0.;
 
@@ -161,7 +174,7 @@ void main(){
     paint *= mix(1.05, .86, smoothstep(.2, 1., wet)) * mix(.95, 1.05, noise(vec2(vInfo.x * .06 + seed * 90., vInfo.y * .03)));
     color = wash(paint, lit);
     float floors = rule(vInfo.y, 3.2, 4.5), columns = rule(vInfo.x, 4., 6.);
-    color = mix(color, uInk, max(floors * .3, columns * .14) * (1. - uNight * .6));
+    color = mix(color, uInk, max(floors * .3, columns * .14) * detail * (1. - uNight * .6));
     // 灯火：格子大小随远近变化，保证看得清
     float px = max(fwidth(vInfo.x), fwidth(vInfo.y));
     float grid = exp2(max(0., ceil(log2(px * 3.6 / 3.2))));
@@ -179,7 +192,7 @@ void main(){
     vec3 tile = mix(mix(uBlue, uSilk, .28), mix(uGreen, uSilk, .2), r * .8);
     tile = mix(tile, mix(uOchre, uGold, .35), .8 * landmark); // 宫殿和洪崖洞用黄瓦
     color = wash(tile, lit);
-    color = mix(color, uInk, rule(dot(vWorld.xz, normalize(vec2(-n.z, n.x) + 1e-4)), 1.6, 3.5) * .3);
+    color = mix(color, uInk, rule(dot(vWorld.xz, normalize(vec2(-n.z, n.x) + 1e-4)), 1.6, 3.5) * .3 * detail);
     color = snowed(color, vWorld, .72, lit);
     lamp = landmark * uNight * smoothstep(1.2, .2, vInfo.y - floor(vInfo.y / 10.) * 10. - 7.5) * .35;
   } else if (vKind < 3.5) { // 桥
@@ -191,7 +204,7 @@ void main(){
     lamp = vInfo.z > 1. ? uNight * .35 : 0.;
   }
   color = mix(color, uGold, lamp);
-  outColor = vec4(color, 1.);
+  outColor = vec4(color, detail); // 透明度里存墨线的轻重
   outInfo = vec4(n.x, n.y, seed + vKind * .013, dist);
 }
 `
@@ -377,7 +390,8 @@ void main(){
   vec3 ray = normalize(vRay);
   vec2 px = gl_FragCoord.xy / uScale;
   vec4 info = texture(uInfo, vUv);
-  vec3 color = texture(uColor, vUv).rgb;
+  vec4 paint = texture(uColor, vUv);
+  vec3 color = paint.rgb;
 
   // 天：绢底，近地平线处与云雾同色
   float up = max(ray.y, 0.);
@@ -417,7 +431,8 @@ void main(){
       float body = max(step(.001, info.b), step(.001, s.b));
       float other = smoothstep(.002, .008, abs(s.b - info.b)) * step(info.a - 4., d);
       float fold = smoothstep(.25, .7, distance(s.rg, info.rg)) * step(.001, info.b);
-      ink = max(ink, max(jump, body * max(other, fold * .6)));
+      float weight = body < .5 ? 1. : info.b > .001 && (d >= info.a || s.b < .001) ? paint.a : texture(uColor, vUv + dir * o * .75).a;
+      ink = max(ink, max(jump, body * max(other, fold * .6)) * mix(.12, 1., weight));
     }
     ink *= mix(.55, 1., noise(px * .02 + 5.)) * mix(1., .3, smoothstep(2500., 9000., info.a));
     // 飞白：干笔拖过纸面，线条时断时续

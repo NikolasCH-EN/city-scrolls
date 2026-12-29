@@ -286,5 +286,18 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
   return { project, ground, cover, openness, farMask, nearMask, nearTiles }
 }
 
+/** 画不下的矮房子，只在地面图上染出屋顶的形状。存在红色通道的低段（水面是满值），不影响水和路 */
+export function paintRoofs(mask: OffscreenCanvas, roofs: Point[][]) {
+  const ctx = mask.getContext('2d')!
+  const k = mask.width / (NEAR * 2)
+  ctx.globalCompositeOperation = 'lighten'
+  ctx.fillStyle = '#4d0000'
+  for (let i = 0; i < roofs.length; i += 500) {
+    ctx.beginPath()
+    for (const ring of roofs.slice(i, i + 500)) ring.forEach(([x, z], j) => ctx[j ? 'lineTo' : 'moveTo']((x + NEAR) * k, (z + NEAR) * k))
+    ctx.fill()
+  }
+}
+
 export type CityData = Awaited<ReturnType<typeof loadCity>>
 export type Ground = (x: number, z: number) => number

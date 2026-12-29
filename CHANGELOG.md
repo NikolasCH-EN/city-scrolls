@@ -1,5 +1,11 @@
 # Changelog · 更新记录
 
+## Unreleased · 未发布
+
+- Low-rise cities such as Kyoto, London and Paris now read as roofs and streets from afar instead of a mass of ink. Houses that used to be left out are washed in on the ground
+
+- 京都、伦敦、巴黎这类矮楼密集的城市，远看不再是一片墨点，能看出屋顶和街巷；以前没画出来的房子，现在在地面上染出屋顶
+
 ## 1.0.0 · 2026-12-29
 
 First public release.

@@ -228,7 +228,7 @@ export class Stage {
     terrain.setIndex(new THREE.BufferAttribute(mesh.index, 1))
     const city = new THREE.BufferGeometry()
     city.setAttribute('position', new THREE.BufferAttribute(buildings.position, 3))
-    city.setAttribute('normal', new THREE.BufferAttribute(buildings.normal, 4, true))
+    city.setAttribute('face', new THREE.BufferAttribute(buildings.normal, 4, true))
     city.setAttribute('info', new THREE.BufferAttribute(buildings.info, 4))
     const cables = new THREE.BufferGeometry()
     cables.setAttribute('position', new THREE.BufferAttribute(buildings.cables, 3))

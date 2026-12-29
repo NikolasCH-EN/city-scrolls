@@ -1,6 +1,6 @@
 import type { City } from '../data/cities'
 import { buildCity } from './buildings'
-import { loadCity } from './data'
+import { loadCity, paintRoofs } from './data'
 import { buildTerrain, heightAt, plantTrees } from './terrain'
 
 // 下载和建模都在后台线程做，换城市时画面不会卡住
@@ -13,7 +13,8 @@ async function make({ city, modest }: Request) {
   const data = await loadCity(city.center, modest ? 2048 : 4096)
   const height = buildTerrain(data, modest ? 380 : 560)
   const at = heightAt(height)
-  const { stats, ...buildings } = buildCity(data, city, at, modest ? 500_000 : 1_500_000)
+  const { stats, rest, ...buildings } = buildCity(data, city, at, modest ? 500_000 : 1_500_000)
+  paintRoofs(data.nearMask, rest)
   return {
     height,
     buildings,

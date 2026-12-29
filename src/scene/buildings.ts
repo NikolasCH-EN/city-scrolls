@@ -117,6 +117,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
     const base = lifted ? ground(b.x, b.z) : lowest + (Math.max(...feet) - lowest) * 0.6
     const box = boundingBox(outer)
     const fill = area / box.area
+    mesher.size = seed > 0.96 ? 127 : Math.min(127, height + box.short * 0.3, box.short * 1.2)
     const pitched = b.palace
       ? fill > 0.6 && box.short > 5
       : !lifted && height <= 27 && outer.length <= 6 && fill > 0.82 && box.short > 5 && box.short < 32
@@ -128,6 +129,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
       mesher.prism([rectangle(top)], base + height, base + height + 5 + seed * 5, base, seed)
     }
   }
+  mesher.size = 127
   // 桥：水面越开阔桥面越高，两端自然接到地面；长桥加桥塔和拉索
   const cables: number[] = []
   const deckAt = (x: number, z: number) => Math.max(ground(x, z) + 5, 6 + 52 * openness(x, z) ** 1.5)
@@ -200,6 +202,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
   return {
     ...mesher.finish(),
     cables: new Float32Array(cables),
+    rest: all.slice(drawn).map((b) => b.rings[0]),
     stats: { count: all.length, drawn, estimated: all.length ? estimated / all.length : 0, tallest },
   }
 }

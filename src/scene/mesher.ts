@@ -23,6 +23,8 @@ const UP = new Vector3(0, 1, 0)
 /** 收集三角形。info 依次为：沿墙长度、离地高度、总高、类别 + 种子（种子在 0~1 之间） */
 export class Mesher {
   count = 0
+  /** 当前这栋楼看上去有多大（米），决定远处还勾不勾墨线 */
+  size = 127
   private position = new Float32Array(3 << 18)
   private normal = new Int8Array(4 << 18)
   private info = new Float32Array(4 << 18)
@@ -45,6 +47,7 @@ export class Mesher {
     this.normal[i * 4] = nx * 127
     this.normal[i * 4 + 1] = ny * 127
     this.normal[i * 4 + 2] = nz * 127
+    this.normal[i * 4 + 3] = this.size
     this.info[i * 4] = along
     this.info[i * 4 + 1] = up
     this.info[i * 4 + 2] = height
