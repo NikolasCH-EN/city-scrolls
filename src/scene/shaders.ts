@@ -199,6 +199,11 @@ void main(){
     color = wash(mix(uSilk, uOchre, .35), lit);
     color = snowed(color, vWorld, n.y, lit);
     lamp = uNight * .5;
+  } else if (vKind > 4.5) { // 光洁的壳面：穹顶、帆形屋顶
+    vec3 glaze = r < .4 ? mix(uWhite, uSilk, .12) : r < .6 ? mix(uSilk, uOchre, .5) : r < .82 ? mix(uSilk, uGreen, .6) : mix(uBlue, uSilk, .35);
+    color = wash(mix(glaze, uRed, landmark), lit);
+    color = snowed(color, vWorld, n.y, lit);
+    lamp = uNight * .3;
   } else { // 船
     color = vInfo.z > 1. ? mix(uSilk, uOchre, .25) * uLight : mix(uInk, uOchre, .3);
     lamp = vInfo.z > 1. ? uNight * .35 : 0.;

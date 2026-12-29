@@ -34,7 +34,7 @@ export const CITIES: City[] = [
   { name: '新加坡', latin: 'Singapore', country: 'SG', center: [103.856, 1.285], look: 315, seal: '狮城', tz: 'Asia/Singapore', floors: [2, 5], wiki: '新加坡', accent: [103.8607, 1.2834, 150] },
   { name: '吉隆坡', latin: 'Kuala Lumpur', country: 'MY', center: [101.71, 3.156], look: 15, tz: 'Asia/Kuala_Lumpur', floors: [2, 5], wiki: '吉隆坡', accent: [101.7118, 3.1579, 75] },
   { name: '迪拜', latin: 'Dubai', country: 'AE', center: [55.2744, 25.196], look: 35, tz: 'Asia/Dubai', floors: [2, 5], wiki: '迪拜', accent: [55.2743, 25.1971, 75] },
-  { name: '伦敦', latin: 'London', country: 'GB', center: [-0.09, 51.509], look: 60, seal: '雾都', tz: 'Europe/London', floors: [3, 6], wiki: '伦敦', accent: [-0.0754, 51.5055, 160] },
+  { name: '伦敦', latin: 'London', country: 'GB', center: [-0.104, 51.5075], look: 60, seal: '雾都', tz: 'Europe/London', floors: [3, 6], wiki: '伦敦', accent: [-0.0754, 51.5055, 160] },
   { name: '巴黎', latin: 'Paris', country: 'FR', center: [2.299, 48.8575], look: 60, zoom: 0.8, seal: '花都', tz: 'Europe/Paris', floors: [4, 7], wiki: '巴黎' },
   { name: '芝加哥', latin: 'Chicago', country: 'US', center: [-87.625, 41.883], look: 250, seal: '风城', tz: 'America/Chicago', floors: [3, 6], wiki: '芝加哥', accent: [-87.6359, 41.8789, 60] },
   { name: '旧金山', latin: 'San Francisco', country: 'US', center: [-122.402, 37.795], look: 230, seal: '金山', tz: 'America/Los_Angeles', floors: [2, 4], wiki: '旧金山', accent: [-122.4027, 37.7952, 35] },

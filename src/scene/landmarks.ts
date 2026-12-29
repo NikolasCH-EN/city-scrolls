@@ -1,10 +1,10 @@
 import { Vector3 } from 'three'
 import type { City } from '../data/cities'
 import type { CityData, Ground, Point } from './data'
-import { KIND, rectangle, type Box, type Mesher } from './mesher'
+import { KIND, LANDMARK, rectangle, type Box, type Mesher } from './mesher'
+import { monumentsWith, type Suspension } from './monuments'
 
 type LngLat = [lng: number, lat: number]
-export const LANDMARK = 0.97 // 种子大于 0.965 的建筑按地标上色，见着色器
 
 export interface Site {
   mesher: Mesher
@@ -94,9 +94,9 @@ const ironTower =
   }
 
 /** 悬索桥：给定桥塔位置和两端锚点，主缆在塔间自然下垂 */
-const suspension =
-  (start: LngLat, towers: [...LngLat, height: number][], end: LngLat) =>
-  (project: CityData['project']): Landmark => {
+const suspension: Suspension =
+  (start, towers, end) =>
+  (project) => {
     const feet = towers.map(([lng, lat]) => project(lng, lat))
     const [a, b] = [project(...start), project(...end)]
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
@@ -211,7 +211,7 @@ function operaHouse(project: CityData['project']): Landmark {
             for (let i = 0; i < 5; i++)
               for (let j = 0; j < 3; j++) {
                 const [p0, p1, q0, q1] = [i / 5, (i + 1) / 5, j / 3, (j + 1) / 3]
-                mesher.quad([surface(p0, q0), surface(p1, q0), surface(p1, q1), surface(p0, q1)], KIND.boat, 30, 0.3, base, at(0, 1, s).sub(at(0, 0, 0)))
+                mesher.quad([surface(p0, q0), surface(p1, q0), surface(p1, q1), surface(p0, q1)], KIND.shell, 30, 0.3, base, at(0, 1, s).sub(at(0, 0, 0)))
               }
           }
         }
@@ -261,4 +261,6 @@ const LANDMARKS: Record<string, ((project: CityData['project']) => Landmark)[]> 
   悉尼: [harbourBridge, operaHouse],
 }
 
-export const landmarksOf = (city: City, project: CityData['project']) => (LANDMARKS[city.name] ?? []).map((make) => make(project))
+const MONUMENTS = monumentsWith(suspension)
+
+export const landmarksOf = (city: City, project: CityData['project']) => [...(LANDMARKS[city.name] ?? []), ...(MONUMENTS[city.name] ?? [])].map((make) => make(project))

@@ -3,8 +3,10 @@
 ## Unreleased · 未发布
 
 - Low-rise cities such as Kyoto, London and Paris now read as roofs and streets from afar instead of a mass of ink. Houses that used to be left out are washed in on the ground
+- Recognisable landmarks in 16 cities: the Yangtze cable car and the Liziba monorail that runs through a building, the Drum Tower and Temple of Heaven, Big Ben and the London Eye, Notre-Dame and Sacré-Cœur, the Golden Gate Bridge, and more
 
 - 京都、伦敦、巴黎这类矮楼密集的城市，远看不再是一片墨点，能看出屋顶和街巷；以前没画出来的房子，现在在地面上染出屋顶
+- 16 座城市补上了一眼能认出的地标：长江索道和穿楼的李子坝轻轨、鼓楼和祈年殿、大本钟和伦敦眼、巴黎圣母院和圣心堂、金门大桥等
 
 ## 1.0.0 · 2026-12-29
 

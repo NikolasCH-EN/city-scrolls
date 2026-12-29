@@ -1,7 +1,8 @@
 import { ShapeUtils, Vector2, Vector3 } from 'three'
 import type { Point } from './data'
 
-export const KIND = { wall: 0, flat: 1, tile: 2, deck: 3, boat: 4 }
+export const LANDMARK = 0.97 // 种子大于 0.965 的建筑按地标上色，见着色器
+export const KIND = { wall: 0, flat: 1, tile: 2, deck: 3, boat: 4, shell: 5 }
 
 /** 平面上的矩形；long 沿 angle 方向 */
 export interface Box {

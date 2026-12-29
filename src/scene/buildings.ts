@@ -1,8 +1,8 @@
 import { ShapeUtils, Vector2, Vector3 } from 'three'
 import type { City } from '../data/cities'
 import { NEAR, type CityData, type Ground, type Point } from './data'
-import { LANDMARK, landmarksOf } from './landmarks'
-import { KIND, Mesher, rectangle, type Box } from './mesher'
+import { landmarksOf } from './landmarks'
+import { KIND, LANDMARK, Mesher, rectangle, type Box } from './mesher'
 
 export const hash = (x: number, z: number) => {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453
