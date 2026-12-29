@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="./seal.svg" />
+    <meta name="description" content="Real cities as living three-dimensional Chinese paintings. 把真实城市画成会动的三维国画：青绿、水墨、敦煌、青花、漆金" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="City Scrolls · 城市长卷" />
+    <meta property="og:description" content="Real cities as living three-dimensional Chinese paintings · 把真实城市画成会动的三维国画" />
+    <meta property="og:url" content="https://nikolasch-en.github.io/city-scrolls/" />
+    <meta property="og:image" content="https://nikolasch-en.github.io/city-scrolls/cover.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>City Scrolls · 城市长卷</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      if (location.protocol === 'file:')
+        document.getElementById('root').textContent = 'This page can’t be opened directly. Double-click start.bat in the same folder. 不能直接双击打开本页，请双击同一文件夹里的 start.bat。'
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

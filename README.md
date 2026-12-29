@@ -1,0 +1,111 @@
+<div align="center">
+
+# City Scrolls · 城市长卷
+
+**Real cities, painted as living three-dimensional Chinese landscapes**
+
+The mountains come from elevation data and the streets from the map.<br>
+The sun and moon follow local time. When fog settles on the river, it settles in the painting too.
+
+[**▶ Open the paintings**](https://nikolasch-en.github.io/city-scrolls/)　·　[中文](README.zh-CN.md)　·　[Changelog](CHANGELOG.md)
+
+[![Deploy](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml/badge.svg)](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml)
+
+<img src="docs/images/hero.webp" alt="Chongqing shown in five styles in turn: blue-green, ink wash, Dunhuang, porcelain and lacquer" width="100%">
+
+<sub>One city, one noon, five ways to paint it</sub>
+
+</div>
+
+## Five styles
+
+These are not colour filters. Each style has its own brushwork, water, clouds and surface.
+
+| | |
+| :---: | :---: |
+| <img src="docs/images/qinglu.jpg" alt="Sydney Harbour in the blue-green style"><br>**Blue-Green** · Azurite and malachite, after *A Thousand Li of Rivers and Mountains* | <img src="docs/images/ink.jpg" alt="Shanghai in morning fog, ink wash style"><br>**Ink Wash** · Shades of black bleeding into paper |
+| <img src="docs/images/dunhuang.jpg" alt="The Forbidden City at dusk, Dunhuang style"><br>**Dunhuang** · Cave-mural earth red and green, gently flaking | <img src="docs/images/porcelain.jpg" alt="Hong Kong at night, porcelain style"><br>**Porcelain** · Cobalt blue under glaze |
+| <img src="docs/images/lacquer.jpg" alt="Manhattan at dusk, lacquer style"><br>**Lacquer** · Gold lines on red lacquer | <img src="docs/images/snow.jpg" alt="Beijing in snow, ink wash style"><br>**When it snows** · Snow gathers on roofs and hills |
+
+## What you can do
+
+- **Visit real cities.** 18 cities have hand-picked viewpoints, one landmark each in cinnabar red, and a seal bearing the city's nickname. You can search for any other city too.
+- **See them as they are now.** The sun and moon are placed by latitude, longitude and local time, and the weather is live. Or choose your own: dawn, noon, dusk or night; clear, rain, snow or fog.
+- **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image.
+- **Let it drift.** Orbit slowly, or tour a new city every 40 seconds.
+- **Read it in English or Chinese.** The English version keeps the vertical Chinese title and seals.
+- **Use a phone.** Resolution drops automatically when a device struggles, to keep motion smooth.
+
+## Framed
+
+<div align="center">
+<img src="docs/images/posters.jpg" alt="Three formats: Hong Kong hanging scroll, San Francisco album leaf, Paris round fan" width="100%">
+</div>
+
+## Interface
+
+| Desktop | Phone |
+| :---: | :---: |
+| <img src="docs/images/ui-en.jpg" alt="Desktop interface in English"> | <img src="docs/images/phone.jpg" alt="Phone interface"> |
+
+## Progress
+
+- [x] **First release**: five styles, 18 cities plus search, weather and time of day, three poster formats, English and Chinese
+- [ ] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
+- [ ] **The long scroll**: follow a river and unroll the city sideways as one continuous painting
+- [ ] **Showpieces**
+  - Watch a city being painted stroke by stroke
+  - Fade the buildings away to reveal the land
+  - Hear the skyline played on a guqin
+  - Join two cities in one scroll
+- [ ] **Heaven and earth**: seasons and solar terms, boats, birds and chimney smoke, the Chinese constellations
+- [ ] **Step inside**: ride a crane, paint your own home, personal seals, wall-art mode
+- [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
+- [ ] **The lost city**: Tang-dynasty Chang'an and its 108 wards
+
+Every update is listed in [CHANGELOG.md](CHANGELOG.md).
+
+## How it is painted
+
+```mermaid
+flowchart LR
+  A[Choose a city] --> B[Download map<br>and elevation]
+  B --> C[Build in a worker<br>hills, water, buildings, bridges, trees]
+  C --> D[Pass 1: colour<br>normals, IDs, distance]
+  D --> E[Pass 2: ink lines<br>mist and sky]
+  E --> F[Paper, silk, porcelain<br>or lacquer finish]
+```
+
+The ink lines are not textures. They are drawn live wherever one object meets another, a surface turns, or the depth jumps, so they follow the camera.
+
+Built with Three.js and custom shaders, React, TypeScript, Vite and Tailwind CSS. It is a static site with no backend and no API keys.
+
+## Artistic licence
+
+This is a painting, not a survey:
+
+- Many buildings have no height in the map data. Theirs are estimated from typical local floor counts, and the page shows what share is estimated.
+- Hills are exaggerated 1.35 times, and the sun and moon are drawn larger than life.
+- Landmarks such as the Eiffel Tower, Hongyadong and the Sydney Opera House are modelled as sketches.
+- In very dense cities some buildings are left out, more of them with distance.
+
+## Data and credits
+
+| Data | Source |
+| :--- | :--- |
+| Map | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [© OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org) |
+| Terrain | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) (AWS Open Data) |
+| Weather | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
+| Place search | [Nominatim](https://nominatim.org/) |
+| City summaries | [Wikipedia](https://www.wikipedia.org/) (CC BY-SA 4.0) |
+| Typeface | [Noto Serif SC](https://github.com/notofonts/noto-cjk) (SIL OFL 1.1) |
+
+Licenses for the software used are listed in [licenses.md](https://nikolasch-en.github.io/city-scrolls/licenses.md).
+
+Map data in the screenshots is also © OpenStreetMap contributors.
+
+## Copyright
+
+© 2026 NikolasCH-EN. All rights reserved. The source is public for viewing only. Please do not copy, modify, redistribute or use it commercially without permission. See [LICENSE](LICENSE).
+
+A personal, non-commercial project. Prints of Japanese map data are for educational or private use only.

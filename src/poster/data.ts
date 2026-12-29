@@ -1,0 +1,82 @@
+import type { Weather } from '../api/weather'
+import { sealOf, type City } from '../data/cities'
+import { cityName, countryName, formatCoords, TEXT, weatherName, type Lang } from '../i18n'
+import { formatHour, lunarDate, period, toDate } from '../scene/sun'
+import type { Style } from '../scene/styles'
+import { hanDigits, hanTemperature } from './han'
+
+export interface PosterData {
+  title: string // 画上的大字，两种语言都用中文名
+  place: string // 当前语言的城市名
+  subtitle: string
+  english: boolean
+  seals: [city: string, style: string]
+  /** 同一条题记的两种写法：中文竖排时数字要写成汉字 */
+  when: Written
+  coords: Written
+  weather: Written | null
+  style: Written
+  credits: string[]
+  japanese: boolean
+  colors: Record<'paper' | 'ink' | 'silk', string> & {
+    onPicture: Style['accent'] // 盖在画上的印章，随天色调整过
+    onPaper: Style['accent'] // 盖在白纸上的印章
+  }
+}
+export interface Written {
+  vertical: string
+  horizontal: string
+}
+
+interface Source {
+  lang: Lang
+  city: City
+  hour: number
+  weather: Weather | null
+  style: Style
+  estimated: number
+  colors: Record<'--paper' | '--ink' | '--accent' | '--on-accent', string>
+}
+
+export function posterData({ lang, city, hour, weather: w, style, estimated, colors }: Source): PosterData {
+  const t = TEXT[lang]
+  const zh = lang === 'zh'
+  const same = (text: string): Written => ({ vertical: text, horizontal: text })
+  const date = toDate(city.tz, hour)
+  const time = formatHour(hour)
+  const lunar = lunarDate(city.tz, hour)
+  const coords = formatCoords(city.center, lang)
+  const temperature = w && `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C`
+  const styleName = t.styles[style.id]
+  const place = cityName(city, lang)
+  return {
+    title: city.name,
+    place,
+    subtitle: [zh ? city.latin !== city.name && city.latin : place, countryName(city.country, lang)].filter(Boolean).join(zh ? '，' : ', '),
+    english: !zh,
+    seals: [sealOf(city), style.seal],
+    when: zh
+      ? { vertical: `${lunar} ${period(hour)}`, horizontal: `${lunar}　${time}` }
+      : same(`${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: city.tz }).format(date)}, ${time}`),
+    coords: zh ? { vertical: hanDigits(coords), horizontal: coords } : same(coords),
+    weather: w && temperature ? (zh ? { vertical: `${weatherName(w.code, lang)} ${hanTemperature(w.temperature)}`, horizontal: temperature } : same(temperature)) : null,
+    style: zh ? { vertical: `${styleName}设色`, horizontal: styleName } : same(`${styleName} style`),
+    // 署名是地图和天气数据的使用条件，所有版式都必须保留
+    credits: [
+      '© OpenStreetMap contributors　© OpenMapTiles　OpenFreeMap',
+      'openstreetmap.org/copyright', // 图片里点不开链接，要写出网址
+      [`${t.terrain} Terrain Tiles`, w && `${t.weather} Open-Meteo`].filter(Boolean).join('　'),
+      [new Intl.DateTimeFormat('sv-SE', { timeZone: city.tz }).format(date), estimated > 0 && t.estimatedShare(Math.round(estimated * 100))]
+        .filter(Boolean)
+        .join('　'),
+    ],
+    japanese: city.country === 'JP',
+    colors: {
+      paper: colors['--paper'],
+      ink: colors['--ink'],
+      silk: style.mount,
+      onPicture: [colors['--accent'], colors['--on-accent']],
+      onPaper: style.accent,
+    },
+  }
+}

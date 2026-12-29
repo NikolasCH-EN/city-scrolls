@@ -1,0 +1,111 @@
+<div align="center">
+
+# 城市长卷 · City Scrolls
+
+**把真实的城市，画成会动的三维国画**
+
+山川取自高程，街巷取自地图，日月循着当地的此刻升落。<br>
+江上起雾时，画里也起雾；那边天黑了，画里的万家灯火便亮起来。
+
+[**▶ 打开看画**](https://nikolasch-en.github.io/city-scrolls/)　·　[English](README.md)　·　[更新记录](CHANGELOG.md)
+
+[![Deploy](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml/badge.svg)](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml)
+
+<img src="docs/images/hero.webp" alt="重庆渝中半岛，依次以青绿、水墨、敦煌、青花、漆金五种画法呈现" width="100%">
+
+<sub>同一座重庆，同一个正午，五种画法</sub>
+
+</div>
+
+## 五种画法
+
+不是换滤镜。每一种都有自己的笔触、水纹、云纹和材质。
+
+| | |
+| :---: | :---: |
+| <img src="docs/images/qinglu.jpg" alt="青绿画法的悉尼港"><br>**青绿** · 石青石绿，取意《千里江山图》 | <img src="docs/images/ink.jpg" alt="水墨画法的上海晨雾"><br>**水墨** · 墨分五色，洇在宣纸上 |
+| <img src="docs/images/dunhuang.jpg" alt="敦煌画法的北京故宫黄昏"><br>**敦煌** · 土红与石绿，颜料微微剥落 | <img src="docs/images/porcelain.jpg" alt="青花画法的香港夜景"><br>**青花** · 钴蓝入釉，积料处更深 |
+| <img src="docs/images/lacquer.jpg" alt="漆金画法的曼哈顿黄昏"><br>**漆金** · 朱漆为地，描金勾线 | <img src="docs/images/snow.jpg" alt="水墨画法的北京雪景"><br>**落雪时** · 雪积在屋顶，也积在山上 |
+
+## 画里有什么
+
+- **真实的城。** 18 座精选城市逐一挑过角度，各点一处朱砂地标，配一方别称印章：重庆是“巴渝”，广州是“羊城”，巴黎是“花都”。其他城市也可以搜索入画。
+- **此刻的天。** 太阳和月亮的位置按当地经纬度计算，天气取自实况。也可以自己定：清晨、正午、黄昏、夜晚，晴、雨、雪、雾。
+- **装裱带走。** 立轴、册页、团扇三种版式，题上农历日期、时辰和天气，存成高清图片。
+- **环绕与巡游。** 让镜头慢慢转，或者每 40 秒换一座城市，放着当一幅活的挂画。
+- **中英双语。** 英文版仍保留竖排的中文题名和印章。
+- **手机也能看。** 设备吃力时会自动调低清晰度，保持流畅。
+
+## 装裱
+
+<div align="center">
+<img src="docs/images/posters.jpg" alt="三种装裱版式：香港立轴、旧金山册页、巴黎团扇" width="100%">
+</div>
+
+## 界面
+
+| 电脑 | 手机 |
+| :---: | :---: |
+| <img src="docs/images/ui.jpg" alt="电脑上的界面"> | <img src="docs/images/phone.jpg" alt="手机上的界面"> |
+
+## 项目进度
+
+- [x] **第一版**：五种画法、18 座城市与搜索、天气与昼夜、三种装裱、中英双语
+- [ ] **打底**：矮楼密集的城市画得更清楚；每座城市补上自己的标志；性能检测
+- [ ] **长卷**：镜头沿江而行，连成一幅可以左右展开的长画
+- [ ] **惊艳**
+  - 落笔成画：看着城市被一笔一笔画出来
+  - 见山：楼群隐去，只剩山川江河
+  - 听城：把天际线弹成古琴曲
+  - 双城合璧：两座城市连成一卷
+- [ ] **天地**：四季与二十四节气、行船飞鸟炊烟、二十八宿星空
+- [ ] **入画**：骑鹤穿行、画我家与私章、挂画模式
+- [ ] **分享**：题诗、短视频、手机壁纸、分享链接
+- [ ] **失落的城**：复原唐长安的一百零八坊
+
+每次更新都记在 [CHANGELOG.md](CHANGELOG.md)，英文在前，中文在后。
+
+## 怎么画出来的
+
+```mermaid
+flowchart LR
+  A[选一座城市] --> B[下载地图与高程]
+  B --> C[后台线程建模<br>山、水、楼、桥、树]
+  C --> D[第一遍：颜色<br>法线、编号、距离]
+  D --> E[第二遍：勾墨线<br>铺云雾、画天色]
+  E --> F[纸、绢、瓷、漆的质感]
+```
+
+墨线不是贴图，而是在物体边缘、转折和远近突变处实时勾出来的，所以镜头怎么转，线都跟着走。
+
+用到的技术：Three.js 与自写着色器、React、TypeScript、Vite、Tailwind CSS。全部是静态文件，没有后台，也不需要任何密钥。
+
+## 画中有虚
+
+这是画，不是测绘图：
+
+- 地图里很多楼没有高度，按当地常见层数估算，页面上会写明估算的比例。
+- 山势放大了 1.35 倍，日月也画得比实际大。
+- 铁塔、洪崖洞、悉尼歌剧院等地标是单独画的示意。
+- 房屋特别密的城市会有取舍，越远越疏。
+
+## 数据来源与致谢
+
+| 数据 | 来源 |
+| :--- | :--- |
+| 地图 | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，[© OpenMapTiles](https://www.openmaptiles.org/)，由 [OpenFreeMap](https://openfreemap.org) 提供 |
+| 地形 | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)（AWS Open Data） |
+| 天气 | [Open-Meteo](https://open-meteo.com/)（CC BY 4.0） |
+| 地名搜索 | [Nominatim](https://nominatim.org/) |
+| 城市简介 | [维基百科](https://www.wikipedia.org/)（CC BY-SA 4.0） |
+| 字体 | [思源宋体](https://github.com/notofonts/noto-cjk)（SIL OFL 1.1） |
+
+网页用到的软件许可见 [licenses.md](https://nikolasch-en.github.io/city-scrolls/licenses.md)。
+
+本页截图中的地图数据同样来自 © OpenStreetMap contributors。
+
+## 版权
+
+© 2026 NikolasCH-EN，保留所有权利。源码公开仅供浏览，未经许可请勿复制、修改、再发布或商用，详见 [LICENSE](LICENSE)。
+
+个人非商业项目。日本地图数据的印刷品仅限教育或私人用途。

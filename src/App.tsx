@@ -1,0 +1,266 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
+import { atmosphereOf, fetchWeather } from './api/weather'
+import { fetchArticle } from './api/wikipedia'
+import CityPicker from './components/CityPicker'
+import Controls from './components/Controls'
+import InfoPanel from './components/InfoPanel'
+import PosterDialog from './components/PosterDialog'
+import { CITIES, sealOf, type City } from './data/cities'
+import { useAsync } from './hooks/useAsync'
+import { useMinute } from './hooks/useMinute'
+import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } from './i18n'
+import { posterData } from './poster/data'
+import type { Stats } from './scene/buildings'
+import { interfaceColors, staged, type Sky } from './scene/look'
+import { Stage } from './scene/stage'
+import { STYLES, type Style } from './scene/styles'
+import { chineseHour, formatHour, localHour } from './scene/sun'
+import { momentsOf, viewAt, type Moment } from './scene/views'
+
+const WEATHER_REFRESH = 15 * 60_000
+const TOUR_INTERVAL = 40_000
+
+type Panel = 'cities' | 'info' | 'poster' | null
+
+export default function App() {
+  const [lang, setLang] = useState(initialLang)
+  const t = TEXT[lang]
+  const [city, setCity] = useState(CITIES[0]) // 画面上的城市
+  const [loading, setLoading] = useState<City | null>(CITIES[0])
+  const [failed, setFailed] = useState<City | null>(null)
+  const [broken, setBroken] = useState<'unsupported' | 'contextLost' | null>(null) // 显卡出问题，只能刷新
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [style, setStyle] = useState(STYLES[0])
+  const [sky, setSky] = useState<Sky>('live')
+  const [chosen, setChosen] = useState<Moment['id'] | number | null>(null) // 数字是自己拖出来的钟点，null 表示与当地时间同步
+  const [panel, setPanel] = useState<Panel>(null)
+  const [turning, setTurning] = useState(false)
+  const [touring, setTouring] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLButtonElement>(null)
+  const [stage, setStage] = useState<Stage | null>(null)
+  useMinute()
+
+  const weather = useAsync(city.center.join(), (signal) => fetchWeather(city.center, signal), WEATHER_REFRESH)
+  const entry = (lang === 'en' && city.latin) || city.wiki
+  const article = useAsync(`${lang}:${entry}`, (signal) => fetchArticle(entry, lang, signal))
+  const w = weather.data
+
+  const today = new Date().toDateString()
+  const moments = useMemo(() => momentsOf(city), [city, today])
+  const hour = typeof chosen === 'number' ? chosen : (moments.find((m) => m.id === chosen)?.hour ?? localHour(city.tz))
+  const place = cityName(city, lang)
+  const atmosphere = useMemo(() => (sky === 'live' ? (w ? atmosphereOf(w) : null) : staged(sky)), [sky, w])
+  const colors = interfaceColors(style, city, hour)
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+    document.title = t.title
+  }, [lang])
+
+  useEffect(() => {
+    let created: Stage
+    try {
+      created = new Stage(container.current!)
+    } catch {
+      setLoading(null)
+      setBroken('unsupported')
+      return
+    }
+    created.onLost = () => setBroken('contextLost')
+    created.onUserMove = () => setTurning(false)
+    setStage(created)
+    return () => {
+      created.onLost = () => {}
+      created.dispose()
+    }
+  }, [])
+
+  useLayoutEffect(() => stage?.setScene({ city, style, hour, atmosphere }), [stage, city, style, hour, atmosphere])
+
+  function show(next: City) {
+    if (!stage) return
+    setLoading(next)
+    setFailed(null)
+    stage
+      .load(next, () => {
+        const { current } = latest
+        flushSync(() => setCity(next))
+        return momentsOf(next).find((m) => m.id === current) ?? viewAt(next, typeof current === 'number' ? current : localHour(next.tz))
+      })
+      .then(
+        (result) => {
+          if (!result) return // 期间又选了别的城市
+          setStats(result)
+          setLoading(null)
+        },
+        (e) => {
+          console.error(e)
+          setLoading(null)
+          setFailed(next)
+        },
+      )
+  }
+  const latest = useRef(chosen)
+  latest.current = chosen
+
+  useEffect(() => show(CITIES[0]), [stage])
+
+  const moving = (turning || touring) && panel !== 'poster'
+  useEffect(() => {
+    if (stage) stage.turning = moving
+  }, [stage, moving])
+  useEffect(() => {
+    if (!touring || loading || panel === 'poster') return
+    const timer = setTimeout(() => show(CITIES[(CITIES.indexOf(city) + 1) % CITIES.length]), TOUR_INTERVAL)
+    return () => clearTimeout(timer)
+  }, [touring, loading, panel, city])
+
+  useEffect(() => {
+    const openSearch = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
+      if (e.key !== '/' || typing || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      setPanel('cities')
+    }
+    window.addEventListener('keydown', openSearch)
+    return () => window.removeEventListener('keydown', openSearch)
+  }, [])
+
+  /** 整个画面一起变的操作，用溶解过渡 */
+  const dissolve = (change: () => void) => (stage ? stage.transition(() => flushSync(change)) : change())
+
+  function pickMoment(moment: Moment | null) {
+    dissolve(() => setChosen(moment?.id ?? null))
+    stage?.flyTo(moment ?? viewAt(city, localHour(city.tz)))
+  }
+  const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
+  const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
+  const seals: [string, string] = [sealOf(city), style.seal]
+
+  return (
+    <LangContext value={lang}>
+      <div style={colors as CSSProperties} className="relative h-dvh overflow-hidden bg-surface text-text">
+        <div ref={container} role="img" aria-label={t.painting(place)} className="absolute inset-0" />
+
+        <header className="colophon pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col">
+          <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
+            <button ref={heading} title={t.switchCity} className="pointer-events-auto hover:text-accent" onClick={() => setPanel('cities')}>
+              {city.name}
+            </button>
+          </h1>
+          <div className="mt-1 grid gap-2 text-[17px] leading-tight tracking-[0.16em] whitespace-nowrap max-md:text-[15px] lang-en:tracking-[0.04em]">
+            {lang === 'en' && place !== city.name && <p>{place}</p>}
+            <p>{(lang === 'zh' ? chineseHour : formatHour)(hour)}</p>
+            {weatherText && <p>{weatherText}</p>}
+          </div>
+          <div aria-hidden className={`mt-1.5 grid grid-flow-col items-start gap-2 [text-shadow:none] short:hidden ${city.name.length > 5 ? 'max-md:hidden' : ''}`}>
+            {seals.map((text, i) => (
+              <span key={i} className={`rounded-[3px] bg-accent px-[3px] py-[5px] text-[17px] leading-[1.1] text-on-accent ${text.length > 2 ? 'h-[2.8em]' : ''}`}>
+                {text}
+              </span>
+            ))}
+          </div>
+        </header>
+
+        <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2">
+          <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
+            {t.cities}
+          </button>
+          <button className="chip" aria-pressed={panel === 'info'} onClick={() => toggle('info')}>
+            {t.info}
+          </button>
+          <button className="chip" aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
+            {t.orbit}
+          </button>
+          <button className="chip" aria-pressed={touring} title={t.tourHint(TOUR_INTERVAL / 1000)} onClick={() => setTouring((on) => !on)}>
+            {t.tour}
+          </button>
+          {/* 画面没备好或天气还没回来时，装裱出来会缺内容 */}
+          <button className="chip disabled:opacity-45" disabled={!stats || loading !== null || weather.loading} onClick={() => setPanel('poster')}>
+            {t.frame}
+          </button>
+          <button
+            className="chip"
+            lang={lang === 'zh' ? 'en' : 'zh-CN'}
+            aria-label={t.switchLabel}
+            title={t.switchLabel}
+            onClick={() => {
+              const next = lang === 'zh' ? 'en' : 'zh'
+              setLang(next)
+              rememberLang(next)
+            }}
+          >
+            {t.switchTo}
+          </button>
+        </nav>
+
+        {panel === 'info' && (
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
+            <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={() => setPanel(null)} />
+          </div>
+        )}
+        {panel === 'cities' && (
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-20 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:w-auto short:top-2 short:bottom-2">
+            <CityPicker
+              onSelect={(next) => {
+                setTouring(false) // 否则稍后会被巡游带走
+                show(next)
+              }}
+              onClose={() => {
+                setPanel(null)
+                heading.current?.focus({ preventScroll: true })
+              }}
+            />
+          </div>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-md:inset-x-2 max-md:bottom-11 short:bottom-6">
+          {(broken || failed) && (
+            <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
+              {broken ? t[broken] : t.loadFailed(cityName(failed!, lang))}
+              <button className="chip bg-accent text-on-accent" onClick={() => (broken ? location.reload() : show(failed!))}>
+                {broken ? t.reload : t.retry}
+              </button>
+            </p>
+          )}
+          {loading && (
+            <p role="status" className="panel px-4 py-2">
+              {t.drawing(cityName(loading, lang))}
+            </p>
+          )}
+          <Controls
+            city={city}
+            style={style}
+            onStyle={(next: Style) => next !== style && dissolve(() => setStyle(next))}
+            sky={sky}
+            onSky={setSky}
+            moments={moments}
+            moment={typeof chosen === 'number' ? null : (chosen ?? 'live')}
+            onMoment={pickMoment}
+            hour={hour}
+            onHour={setChosen}
+          />
+        </div>
+
+        <p className="absolute right-2 bottom-1.5 max-w-full bg-surface/75 px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline">
+          <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>{' '}
+          <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}
+          <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">{t.terrain} Terrain Tiles</a>{' '}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t.weather} Open-Meteo</a>{' '}
+          {stats && stats.estimated > 0 && t.estimatedShare(Math.round(stats.estimated * 100))}
+        </p>
+
+        {panel === 'poster' && stage && (
+          <PosterDialog
+            stage={stage}
+            onClose={() => setPanel(null)}
+            data={posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated: stats?.estimated ?? 0, colors })}
+          />
+        )}
+      </div>
+    </LangContext>
+  )
+}

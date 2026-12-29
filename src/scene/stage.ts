@@ -1,0 +1,459 @@
+import SunCalc from 'suncalc'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { Atmosphere } from '../api/weather'
+import type { City } from '../data/cities'
+import type { Ground } from './data'
+import { FAR, NEAR } from './data'
+import { between, tintAt } from './look'
+import { Quality } from './quality'
+import * as shaders from './shaders'
+import { STYLES, type Style } from './styles'
+import { sunAt, toDate } from './sun'
+import { heightAt, terrainMesh } from './terrain'
+import type { View } from './views'
+import type { Model, Reply, Request } from './worker'
+
+export interface Scene {
+  city: City
+  style: Style
+  hour: number
+  atmosphere: Atmosphere | null
+}
+
+THREE.ColorManagement.enabled = false // 颜料按屏幕颜色直接调，不做线性空间换算
+
+const { lerp, degToRad, radToDeg } = THREE.MathUtils
+const SHADOW_HALF = 3400
+const FLIGHT = 2600
+const IDLE_INTERVAL = 30 // 镜头不动时只有水和云在慢慢动，约 30 帧就够，省电
+
+const direction = (azimuth: number, altitude: number) => {
+  const [a, h] = [degToRad(azimuth), degToRad(altitude)]
+  return new THREE.Vector3(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h))
+}
+
+function noiseTexture() {
+  const data = Uint8Array.from({ length: 256 * 256 }, () => Math.random() * 256)
+  const texture = new THREE.DataTexture(data, 256, 256, THREE.RedFormat)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+const color = () => ({ value: new THREE.Color() })
+const makeUniforms = () => ({
+  uTime: { value: 0 }, uNight: { value: 0 }, uShadow: { value: 1 }, uScale: { value: 1 },
+  uSun: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) },
+  uShadowMatrix: { value: new THREE.Matrix4() }, uShadowMap: { value: null as THREE.Texture | null },
+  uMist: color(), uSkyTop: color(), uLight: color(), uShade: color(), uSilk: color(), uOchre: color(),
+  uGreen: color(), uBlue: color(), uWater: color(), uInk: color(), uGold: color(), uSunColor: color(), uWhite: color(), uRed: color(),
+  uMode: { value: 0 }, uStroke: { value: 1 }, uRipple: { value: 0 }, uLine: { value: 1 }, uDry: { value: 0 },
+  uMistGain: { value: 1 }, uCloud: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFog: { value: 0 },
+  uNoise: { value: noiseTexture() },
+  uNear: { value: null as THREE.Texture | null }, uFar: { value: null as THREE.Texture | null },
+  uNearHalf: { value: NEAR }, uFarHalf: { value: FAR },
+  uColor: { value: null as THREE.Texture | null }, uInfo: { value: null as THREE.Texture | null },
+  uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
+})
+const PAINT = {
+  uMist: 'mist', uSkyTop: 'sky', uLight: 'light', uShade: 'shade', uSilk: 'silk', uOchre: 'ochre', uGreen: 'green', uBlue: 'blue',
+  uWater: 'water', uInk: 'ink', uGold: 'gold', uSunColor: 'sun', uWhite: 'white', uRed: 'red',
+} as const
+
+function maskTexture(image: ImageBitmap) {
+  const texture = new THREE.Texture(image)
+  texture.flipY = false
+  texture.colorSpace = THREE.NoColorSpace
+  texture.anisotropy = 8
+  texture.needsUpdate = true
+  return texture
+}
+
+/** 三维场景：负责加载城市、渲染和镜头，不管界面 */
+export class Stage {
+  onLost = () => {}
+  onUserMove = () => {}
+  private readonly modest = matchMedia('(pointer: coarse)').matches
+  private readonly renderer: THREE.WebGLRenderer
+  private readonly camera = new THREE.PerspectiveCamera(28, 1, 40, 60_000) // 长焦，接近国画的平行透视
+  private readonly controls: OrbitControls
+  private readonly uniforms = makeUniforms()
+  private readonly target: THREE.WebGLRenderTarget
+  private readonly shadowTarget: THREE.WebGLRenderTarget
+  private readonly shadowCamera = new THREE.OrthographicCamera(-SHADOW_HALF, SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, 100, 16_000)
+  private readonly scene = new THREE.Scene()
+  private readonly casters = new THREE.Scene()
+  private readonly screen = new THREE.Scene()
+  private readonly materials: Record<'terrain' | 'city' | 'tree' | 'cable', THREE.ShaderMaterial>
+  private readonly quality = new Quality()
+  private readonly observer: ResizeObserver
+  private model = new THREE.Group()
+  private shadows = new THREE.Group()
+  private ground: Ground = () => 0
+  private worker: Worker | null = null
+  private flight: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null
+  private weather = { rain: 0, snow: 0, fog: 0, cloud: 0 } // 目标值，画面逐渐靠近它
+  private cloud = 0
+  private sunlight = 1
+  private shadowDirty = true
+  private ready = false
+  private last = 0
+  private busyUntil = 0 // 这个时刻之前按满帧渲染
+
+  constructor(private readonly container: HTMLElement) {
+    const size = this.modest ? 2048 : 4096
+    this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+    this.renderer.autoClear = false
+    this.renderer.setClearColor(0x000000, 0)
+    this.renderer.domElement.className = 'block size-full touch-none'
+    container.append(this.renderer.domElement)
+    this.renderer.domElement.addEventListener('webglcontextlost', () => this.onLost())
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    Object.assign(this.controls, { enableDamping: true, minDistance: 700, maxDistance: 9000, minPolarAngle: 0.35, maxPolarAngle: 1.5, autoRotateSpeed: 0.35 })
+    this.controls.addEventListener('start', () => {
+      this.flight = null
+      this.onUserMove()
+    })
+    this.controls.addEventListener('change', () => (this.busyUntil = performance.now() + 400))
+
+    this.shadowTarget = new THREE.WebGLRenderTarget(size, size, {
+      depthTexture: new THREE.DepthTexture(size, size, THREE.FloatType),
+      colorSpace: THREE.NoColorSpace,
+    })
+    this.casters.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
+    this.uniforms.uShadowMap.value = this.shadowTarget.depthTexture
+    this.target = new THREE.WebGLRenderTarget(1, 1, { count: 2, samples: 4, type: THREE.HalfFloatType })
+    this.uniforms.uColor.value = this.target.textures[0]
+    this.uniforms.uInfo.value = this.target.textures[1]
+
+    const material = (vertexShader: string, fragmentShader: string) =>
+      new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.uniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide })
+    this.materials = {
+      terrain: material(shaders.terrainVertex, shaders.terrainFragment),
+      city: material(shaders.cityVertex, shaders.cityFragment),
+      tree: material(shaders.treeVertex, shaders.treeFragment),
+      cable: material(shaders.terrainVertex, shaders.cableFragment),
+    }
+    const fullscreen = (m: THREE.ShaderMaterial) => {
+      m.depthTest = m.depthWrite = false
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)
+      mesh.frustumCulled = false
+      mesh.renderOrder = -1
+      return mesh
+    }
+    this.screen.add(fullscreen(material(shaders.screenVertex, shaders.composeFragment)))
+    this.scene.add(fullscreen(material(shaders.skyVertex, shaders.skyFragment)))
+
+    this.observer = new ResizeObserver(() => {
+      this.resize()
+      if (this.ready) this.render()
+    })
+    this.observer.observe(container)
+    this.resize()
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.worker?.terminate()
+    this.observer.disconnect()
+    this.controls.dispose()
+    this.clear()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
+    this.container.replaceChildren()
+  }
+
+  /**
+   * 加载城市。模型备好后先定住旧画面，再调用 commit 让界面和场景参数一起换过去，最后溶解。
+   * 期间又加载别的城市时，这一次作废，返回 null。
+   */
+  load(city: City, commit: () => View): Promise<Model['stats'] | null> {
+    this.worker?.terminate()
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    this.worker = worker
+    return new Promise((resolve, reject) => {
+      const finish = () => {
+        worker.terminate()
+        if (this.worker === worker) this.worker = null
+      }
+      worker.onerror = (e) => {
+        finish()
+        reject(new Error(e.message))
+      }
+      worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+        if (this.worker !== worker) return resolve(null)
+        finish()
+        if ('error' in data) return reject(new Error(data.error))
+        this.transition(() => {
+          this.install(data.model)
+          const view = this.clearSight(commit())
+          this.camera.position.copy(this.positionOf({ ...view, distance: view.distance * 1.25 }))
+          this.flyTo(view)
+        })
+        resolve(data.model.stats)
+      }
+      const request: Request = { city, modest: this.modest }
+      worker.postMessage(request)
+    })
+  }
+
+  private clear() {
+    for (const group of [this.model, this.shadows]) {
+      group.removeFromParent()
+      group.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose()
+      })
+    }
+    for (const mask of [this.uniforms.uNear, this.uniforms.uFar]) {
+      ;(mask.value?.image as ImageBitmap | undefined)?.close()
+      mask.value?.dispose()
+      mask.value = null
+    }
+  }
+
+  private install({ height, buildings, trees, nearMask, farMask }: Model) {
+    this.clear()
+    this.uniforms.uNear.value = maskTexture(nearMask)
+    this.uniforms.uFar.value = maskTexture(farMask)
+    this.ground = heightAt(height)
+
+    const mesh = terrainMesh(height)
+    const terrain = new THREE.BufferGeometry()
+    terrain.setAttribute('position', new THREE.BufferAttribute(mesh.position, 3))
+    terrain.setAttribute('normal', new THREE.BufferAttribute(mesh.normal, 4, true))
+    terrain.setIndex(new THREE.BufferAttribute(mesh.index, 1))
+    const city = new THREE.BufferGeometry()
+    city.setAttribute('position', new THREE.BufferAttribute(buildings.position, 3))
+    city.setAttribute('normal', new THREE.BufferAttribute(buildings.normal, 4, true))
+    city.setAttribute('info', new THREE.BufferAttribute(buildings.info, 4))
+    const cables = new THREE.BufferGeometry()
+    cables.setAttribute('position', new THREE.BufferAttribute(buildings.cables, 3))
+    const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
+    const forest = new THREE.InstancedBufferGeometry()
+    forest.index = card.index
+    forest.setAttribute('position', card.getAttribute('position'))
+    forest.setAttribute('uv', card.getAttribute('uv'))
+    forest.setAttribute('tree', new THREE.InstancedBufferAttribute(trees, 4))
+
+    this.model = new THREE.Group()
+    this.model.add(
+      new THREE.Mesh(terrain, this.materials.terrain),
+      new THREE.Mesh(city, this.materials.city),
+      new THREE.LineSegments(cables, this.materials.cable),
+      new THREE.Mesh(forest, this.materials.tree),
+    )
+    this.shadows = new THREE.Group()
+    this.shadows.add(new THREE.Mesh(terrain), new THREE.Mesh(city))
+    for (const o of [...this.model.children, ...this.shadows.children]) o.frustumCulled = false
+    this.scene.add(this.model)
+    this.casters.add(this.shadows)
+
+    // 看向市中心地面以上一点
+    let sum = 0
+    for (let x = -400; x <= 400; x += 200) for (let z = -400; z <= 400; z += 200) sum += this.ground(x, z)
+    this.controls.target.set(0, sum / 25 + 55, 0)
+    this.shadowDirty = true
+    if (!this.ready) {
+      this.ready = true
+      this.renderer.setAnimationLoop(this.frame)
+    }
+  }
+
+  /** 时间、风格、天气。重复调用没有额外开销 */
+  setScene({ city, style, hour, atmosphere }: Scene) {
+    const { uniforms: u } = this
+    const { azimuth, altitude } = sunAt(city, hour)
+    const tint = tintAt(style, altitude, azimuth < 180)
+    for (const [name, key] of Object.entries(PAINT)) u[name as keyof typeof PAINT].value.set(tint[key])
+    const { brush } = style
+    u.uMode.value = STYLES.indexOf(style)
+    u.uStroke.value = brush.stroke
+    u.uRipple.value = brush.ripple
+    u.uLine.value = brush.line
+    u.uDry.value = brush.dry
+    u.uMistGain.value = brush.mist
+    u.uCloud.value = brush.cloud
+
+    const m = SunCalc.getMoonPosition(toDate(city.tz, hour), city.center[1], city.center[0])
+    const moonAltitude = radToDeg(m.altitude)
+    u.uMoon.value.copy(direction(radToDeg(m.azimuth) + 180, moonAltitude))
+    // 太阳落山后改由月亮投影；月亮也没升起时没有影子
+    const moonlit = altitude < -4
+    const source = moonlit ? u.uMoon.value : direction(azimuth, Math.max(altitude, 0.5))
+    this.sunlight = moonlit ? (moonAltitude > 3 ? 0.45 : 0) : between(-4, 6, altitude)
+    u.uNight.value = between(1, -7, altitude)
+
+    if (!source.equals(u.uSun.value)) {
+      u.uSun.value.copy(source)
+      this.shadowCamera.position.copy(source).multiplyScalar(8000)
+      this.shadowCamera.lookAt(0, 0, 0)
+      this.shadowCamera.updateMatrixWorld()
+      u.uShadowMatrix.value
+        .makeTranslation(0.5, 0.5, 0.5)
+        .multiply(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5))
+        .multiply(this.shadowCamera.projectionMatrix)
+        .multiply(this.shadowCamera.matrixWorldInverse)
+      this.shadowDirty = true
+    }
+
+    const { kind, strength, cloud } = atmosphere ?? { kind: 'clear', strength: 0, cloud: 0 }
+    this.weather = {
+      rain: kind === 'rain' ? strength : 0,
+      snow: kind === 'snow' ? 0.4 + strength * 0.6 : 0,
+      fog: kind === 'fog' ? 1 : kind === 'clear' ? 0 : 0.35 + strength * 0.25,
+      cloud,
+    }
+  }
+
+  /** 把现在的画面留在上面，换好之后慢慢淡去 */
+  transition(change: () => void) {
+    if (!this.ready) return change()
+    this.render()
+    const old = this.copy()
+    old.className = 'pointer-events-none absolute inset-0 size-full'
+    change()
+    this.settle()
+    this.render()
+    this.container.querySelectorAll('[data-old]').forEach((e) => e.remove())
+    old.dataset.old = ''
+    this.container.append(old)
+    old.animate({ opacity: [1, 0] }, { duration: 900, easing: 'ease-in-out' }).onfinish = () => old.remove()
+    this.quality.reset()
+  }
+
+  private copy(): HTMLCanvasElement {
+    const source = this.renderer.domElement
+    const canvas = document.createElement('canvas')
+    canvas.width = source.width
+    canvas.height = source.height
+    canvas.getContext('2d')!.drawImage(source, 0, 0)
+    return canvas
+  }
+
+  set turning(on: boolean) {
+    this.controls.autoRotate = on
+  }
+
+  flyTo(view: View) {
+    this.flight = { from: this.camera.position.clone(), to: this.positionOf(this.clearSight(view)), start: performance.now() }
+  }
+
+  private positionOf({ from, tilt, distance }: View) {
+    return direction(from, tilt).multiplyScalar(distance).add(this.controls.target)
+  }
+
+  /** 视线被山挡住时抬高镜头 */
+  private clearSight(view: View): View {
+    for (let tilt = view.tilt; tilt < 40; tilt += 2) {
+      const position = this.positionOf({ ...view, tilt })
+      const blocked = Array.from({ length: 30 }, (_, i) => position.clone().lerp(this.controls.target, i / 34)).some(
+        (p) => p.y < this.ground(p.x, p.z) + 25,
+      )
+      if (!blocked) return { ...view, tilt }
+    }
+    return { ...view, tilt: 40 }
+  }
+
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.container
+    if (!width || !height) return
+    const ratio = Math.min(devicePixelRatio, 2) * this.quality.scale
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(width, height, false)
+    this.frameTo(Math.floor(width * ratio), Math.floor(height * ratio), height)
+  }
+
+  /** 渲染尺寸。cssHeight 是画面按多高来看的，决定线条和纸纹的粗细 */
+  private frameTo(width: number, height: number, cssHeight: number) {
+    this.target.setSize(width, height)
+    const scale = height / cssHeight
+    this.uniforms.uScale.value = scale
+    this.uniforms.uPixel.value.set(1 / width, 1 / height).multiplyScalar(Math.max(1, scale * 0.85))
+    this.camera.aspect = width / height
+    // 竖屏时拉宽视角，避免两侧被裁掉太多
+    this.camera.fov = this.camera.aspect < 1 ? 42 : 28
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** 按指定像素尺寸重画当前视角，用于海报 */
+  capture(width: number, height: number): HTMLCanvasElement {
+    if (!this.ready) throw new Error('画面还没有准备好')
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(width, height, false)
+    this.frameTo(width, height, 900)
+    this.render()
+    const canvas = this.copy()
+    this.resize()
+    this.render()
+    this.quality.reset()
+    return canvas
+  }
+
+  /** 天气立刻到位，不渐变 */
+  private settle() {
+    this.approach(1)
+  }
+
+  private approach(t: number) {
+    const { uniforms: u, weather: w } = this
+    u.uRain.value = lerp(u.uRain.value, w.rain, t)
+    u.uSnow.value = lerp(u.uSnow.value, w.snow, t)
+    u.uFog.value = lerp(u.uFog.value, w.fog, t)
+    this.cloud = lerp(this.cloud, w.cloud, t)
+    u.uShadow.value = this.sunlight * (1 - this.cloud * 0.75) // 阴天影子淡
+  }
+
+  private frame = (now: number) => {
+    const delta = now - this.last
+    const moving = this.flight !== null || this.controls.autoRotate || now < this.busyUntil
+    if (!moving && delta < IDLE_INTERVAL) return
+    this.last = now
+    if (moving && this.quality.tick(delta)) this.resize()
+    if (!moving) this.quality.reset()
+
+    if (this.flight) {
+      const { from, to, start } = this.flight
+      const t = Math.min(1, Math.max(0, (now - start) / FLIGHT))
+      const e = t * t * (3 - 2 * t)
+      // 绕着目标转过去，而不是直线穿过城市
+      const a = new THREE.Spherical().setFromVector3(from.clone().sub(this.controls.target))
+      const b = new THREE.Spherical().setFromVector3(to.clone().sub(this.controls.target))
+      const turn = ((((b.theta - a.theta) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+      this.camera.position
+        .setFromSpherical(new THREE.Spherical(lerp(a.radius, b.radius, e), lerp(a.phi, b.phi, e), a.theta + turn * e))
+        .add(this.controls.target)
+      if (t === 1) this.flight = null
+    }
+    this.controls.update(Math.min(delta, 100) / 1000)
+    // 不钻进山里
+    const { position } = this.camera
+    const floor = this.ground(position.x, position.z) + 60
+    if (position.y < floor) {
+      position.y = floor
+      this.camera.lookAt(this.controls.target)
+    }
+    this.approach(1 - Math.exp(-delta / 700))
+    this.uniforms.uTime.value = now / 1000
+    this.render()
+  }
+
+  private render() {
+    this.camera.updateMatrixWorld()
+    this.uniforms.uInverse.value.copy(this.camera.matrixWorld).multiply(this.camera.projectionMatrixInverse)
+    if (this.shadowDirty) {
+      this.shadowDirty = false
+      this.renderer.setRenderTarget(this.shadowTarget)
+      this.renderer.clear()
+      this.renderer.render(this.casters, this.shadowCamera)
+    }
+    this.renderer.setRenderTarget(this.target)
+    this.renderer.clear()
+    this.renderer.render(this.scene, this.camera)
+    this.renderer.setRenderTarget(null)
+    this.renderer.render(this.screen, this.camera)
+  }
+}

@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+@source not '../mapbox';
+
+/* 四个颜色由画面决定，见 look.ts 的 interfaceColors */
+:root {
+  --paper: #efe3c8;
+  --ink: #2b2a27;
+  --accent: #b5382a;
+  --on-accent: #f6e9d2;
+}
+@theme inline {
+  --color-surface: var(--paper);
+  --color-text: var(--ink);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-fill: color-mix(in srgb, var(--ink) 10%, transparent);
+  --color-sub: color-mix(in srgb, var(--ink) 90%, var(--paper));
+  --font-sans: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+}
+/* 矮屏：手机横放 */
+@custom-variant lang-en (&:lang(en));
+@custom-variant short (@media (max-height: 30rem));
+
+body {
+  @apply bg-surface text-text font-sans text-[15px];
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 题款：竖排，自右向左，字周围留一圈纸色 */
+.colophon {
+  writing-mode: vertical-rl;
+  text-shadow: 0 0 10px var(--paper), 0 0 4px var(--paper);
+}
+.chip {
+  @apply shrink-0 rounded-[3px] px-2.5 py-1.5 leading-tight whitespace-nowrap hover:bg-fill aria-pressed:bg-accent aria-pressed:text-on-accent max-md:lang-en:px-1.5 max-md:lang-en:text-[13px];
+}
+.panel {
+  @apply rounded-sm bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.15),0_10px_30px_-10px_rgb(0_0_0/0.4)];
+}
