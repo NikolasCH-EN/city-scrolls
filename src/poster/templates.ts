@@ -11,9 +11,9 @@ export interface Template {
   credit: [x: number, y: number, align: CanvasTextAlign, maxWidth: number, color: string]
 }
 
-const FONT = '"Noto Serif SC", "Songti SC", SimSun, serif'
-const DARK = '#2c2520'
-const PAPER = '#f5eedd'
+export const FONT = '"Noto Serif SC", "Songti SC", SimSun, serif'
+export const DARK = '#2c2520'
+export const PAPER = '#f5eedd'
 
 /** 竖排一行字，x 为字的中线。放不下就缩小。返回末尾的 y */
 function column(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, maxHeight: number, spacing = 1.12) {
@@ -47,10 +47,10 @@ function sideways(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   ctx.restore()
   return y + length
 }
-const write: typeof column = (ctx, text, ...rest) => (isHan(text) ? column : sideways)(ctx, text, ...rest)
+export const write: typeof column = (ctx, text, ...rest) => (isHan(text) ? column : sideways)(ctx, text, ...rest)
 
 /** 印章：最多四字，两列，自右向左 */
-function seal(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, [background, color]: [string, string]) {
+export function seal(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, [background, color]: [string, string]) {
   const letters = [...text].slice(0, 4)
   const columns = letters.length > 2 ? 2 : 1
   const rows = Math.ceil(letters.length / columns)
@@ -70,13 +70,13 @@ function seal(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
   return y + h
 }
 
-function fill(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number) {
+export function fill(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color
   ctx.fillRect(x, y, w, h)
 }
 
 /** 绫子的暗花：错开的小菱形 */
-function brocade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+export function brocade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(x, y, w, h)
@@ -219,10 +219,14 @@ const fan: Template = {
 
 export const TEMPLATES = [scroll, album, fan]
 
-export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<Blob> {
-  // 网页字体不会因为画布用到而自动下载，绘制前要先加载；加载失败就用系统字体
+/** 网页字体不会因为画布用到而自动下载，绘制前要先加载；加载失败就用系统字体 */
+export async function loadFonts(d: PosterData) {
   const written = [d.when, d.coords, d.weather, d.style].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
   await document.fonts.load(`600 100px ${FONT}`, [d.title, d.subtitle, ...d.seals, ...d.credits, ...written].join('')).catch(() => {})
+}
+
+export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<Blob> {
+  await loadFonts(d)
   const picture = stage.capture(...template.picture)
   const canvas = document.createElement('canvas')
   canvas.width = template.width
@@ -238,7 +242,11 @@ export async function makePoster(stage: Stage, template: Template, d: PosterData
   const rows = maxWidth > 2000 ? [d.credits.slice(0, 2), d.credits.slice(2)].map((row) => row.join('　')) : d.credits
   rows.forEach((line, i) => ctx.fillText(line, x, y - (rows.length - 1 - i) * 38, maxWidth))
 
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'))
+  return toBlob(canvas)
+}
+
+export async function toBlob(canvas: HTMLCanvasElement, type = 'image/png'): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.94))
   if (!blob) throw new Error('图片过大，浏览器无法导出')
   return blob
 }

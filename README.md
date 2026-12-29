@@ -31,10 +31,17 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 
 - **Visit real cities.** 18 cities have hand-picked viewpoints, one landmark each in cinnabar red, and a seal bearing the city's nickname. You can search for any other city too.
 - **See them as they are now.** The sun and moon are placed by latitude, longitude and local time, and the weather is live. Or choose your own: dawn, noon, dusk or night; clear, rain, snow or fog.
-- **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image.
+- **Unroll a handscroll.** Drag from right to left through a continuous painting of the city, with a title panel at the start and a dated colophon at the end, or let it unroll by itself.
+- **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image. The whole handscroll can be saved too.
 - **Let it drift.** Orbit slowly, or tour a new city every 40 seconds.
 - **Read it in English or Chinese.** The English version keeps the vertical Chinese title and seals.
 - **Use a phone.** Resolution drops automatically when a device struggles, to keep motion smooth.
+
+## The long scroll
+
+<div align="center">
+<img src="docs/images/handscroll.jpg" alt="Hong Kong as one long handscroll, from the title panel on the right to the colophon on the left" width="100%">
+</div>
 
 ## Framed
 
@@ -52,7 +59,7 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 
 - [x] **First release**: five styles, 18 cities plus search, weather and time of day, three poster formats, English and Chinese
 - [x] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
-- [ ] **The long scroll**: follow a river and unroll the city sideways as one continuous painting
+- [x] **The long scroll**: unroll the city sideways as one continuous painting, and save it whole
 - [ ] **Showpieces**
   - Watch a city being painted stroke by stroke
   - Fade the buildings away to reveal the land

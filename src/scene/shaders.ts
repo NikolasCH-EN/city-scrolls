@@ -12,6 +12,11 @@ uniform float uStroke, uRipple, uLine, uDry, uMistGain, uCloud;
 uniform float uRain, uSnow, uFog; // 天气，0~1
 uniform float uScale; // 画面高度相对 900 像素的倍数，纸纹和雨雪的大小随它变
 uniform sampler2D uNoise;
+uniform float uFlat; // 1 表示横向长卷的平行投影
+uniform vec3 uGaze; // 平行投影时的视线方向
+
+/** 离镜头多远。平行投影时所有视线平行，量的是深度 */
+float depthOf(vec3 p){ return uFlat > .5 ? dot(p - cameraPosition, uGaze) : distance(p, cameraPosition); }
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){
@@ -76,7 +81,7 @@ float roofs(float r){ return clamp(r / .3, 0., 1.) * smoothstep(.42, .33, r); }
 
 void main(){
   vec3 n = normalize(vNormal);
-  float dist = distance(vWorld, cameraPosition);
+  float dist = depthOf(vWorld);
   vec2 edge = abs(vWorld.xz);
   float inside = smoothstep(uNearHalf - 100., uNearHalf - 700., max(edge.x, edge.y));
   vec3 mask = mix(texture(uFar, vWorld.xz / uFarHalf * .5 + .5).rgb, texture(uNear, vWorld.xz / uNearHalf * .5 + .5).rgb, inside);
@@ -116,7 +121,7 @@ void main(){
   float wave = p.y + .42 * sin(p.x * .9 + 1.6 * sin(p.y * .55) + uTime * .5) + noise(p * .23) * 3.;
   float width = fwidth(wave);
   float ripple = smoothstep(.09 + width, .09, abs(fract(wave) - .5)) * smoothstep(.55, .2, width) * smoothstep(.35, .6, noise(p * .35 + uTime * .03));
-  vec3 view = normalize(cameraPosition - vWorld);
+  vec3 view = uFlat > .5 ? -uGaze : normalize(cameraPosition - vWorld);
   vec3 river = mix(uWater, uSilk * uLight, .25 * fbm(vWorld.xz * .004 + 3.));
   if (uMode > 2) ripple = seaPattern(vWorld.xz / 85.); // 瓷器和漆器上画的是海水纹
   river = mix(river, uInk, ripple * uRipple);
@@ -159,9 +164,9 @@ float rule(float v, float step, float minPixels){
 
 void main(){
   vec3 n = normalize(vNormal);
-  float dist = distance(vWorld, cameraPosition), seed = vInfo.w;
+  float dist = depthOf(vWorld), seed = vInfo.w;
   float landmark = step(.965, seed);
-  float detail = smoothstep(3., 15., vSize / dist); // 远处的小楼不再逐栋刻画，颜色按街坊连成片
+  float detail = smoothstep(3., 15., uFlat > .5 ? vSize : vSize / dist); // 远处的小楼不再逐栋刻画，颜色按街坊连成片
   float r = mix(noise(vWorld.xz * .005), fract(seed * 57.31), max(detail, .25));
   float lit = sunlight(vWorld, n);
   vec3 color; float lamp = 0.;
@@ -247,16 +252,16 @@ void main(){
   if (crown < 0.) color = snowed(color, vWorld, .45 + vUv.y * .45, lit);
   color = mix(color, uInk, smoothstep(-.035, 0., crown) * step(crown, 0.) * .4);
   outColor = vec4(color, 1.);
-  outInfo = vec4(0., 1., 0., distance(vWorld, cameraPosition));
+  outInfo = vec4(0., 1., 0., depthOf(vWorld));
 }
 `
 
-export const cableFragment = /* glsl */ `precision highp float;
-uniform vec3 uInk, uGold, uSilk; uniform float uNight;
+export const cableFragment = /* glsl */ `${common}
+uniform vec3 uInk, uSilk;
 in vec3 vWorld;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outInfo;
-void main(){ outColor = vec4(mix(mix(uInk, uSilk, .4), uGold, uNight), 1.); outInfo = vec4(0., 1., 8., distance(vWorld, cameraPosition)); } // 编号大于 1：合成时不再勾边
+void main(){ outColor = vec4(mix(mix(uInk, uSilk, .4), uGold, uNight), 1.); outInfo = vec4(0., 1., 8., depthOf(vWorld)); } // 编号大于 1：合成时不再勾边
 `
 
 // 天空先占位：记成极远的距离，抗锯齿时山脊边缘才不会混出错误的近距离
@@ -271,12 +276,18 @@ void main(){ outColor = vec4(uMist, 1.); outInfo = vec4(0., 1., 0., 60000.); }
 `
 
 export const screenVertex = /* glsl */ `
-out vec2 vUv; out vec3 vRay;
-uniform mat4 uInverse;
+out vec2 vUv; out vec3 vRay; out vec3 vFrom;
+uniform mat4 uInverse; uniform float uFlat; uniform vec3 uGaze;
 void main(){
   vUv = uv;
   vec4 far = uInverse * vec4(position.xy, 1., 1.);
   vRay = far.xyz / far.w - cameraPosition;
+  vFrom = cameraPosition;
+  if (uFlat > .5) { // 每个像素各有一条平行的视线，都从镜头所在的平面出发
+    vec3 p = far.xyz / far.w;
+    vRay = uGaze;
+    vFrom = p - uGaze * dot(p - cameraPosition, uGaze);
+  }
   gl_Position = vec4(position.xy, 0., 1.);
 }
 `
@@ -286,7 +297,10 @@ uniform sampler2D uColor, uInfo;
 uniform vec3 uMist, uSkyTop, uInk, uSunColor;
 uniform vec2 uPixel;
 uniform vec3 uMoon;
-in vec2 vUv; in vec3 vRay;
+uniform vec2 uOrigin; // 长卷里当前画面左下角在整幅画上的像素位置
+uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
+uniform vec3 uDisc; // 长卷上的日月：位置（像素）和半径
+in vec2 vUv; in vec3 vRay; in vec3 vFrom;
 out vec4 outColor;
 
 /** 云雾浓度：越远越浓，低处比高处浓，近处有游动的云带 */
@@ -296,7 +310,14 @@ float mistAt(vec3 p, float dist){
   float far = 1. - exp(-pow(max(dist - 3200., 0.) / 11000., 1.25));
   float band = smoothstep(.45, .68, drift) * smoothstep(230., 20., p.y) * smoothstep(2900., 5600., dist) * smoothstep(600., 2600., length(p.xz)); // 不遮市中心
   float fog = (1. - exp(-max(dist - 1200., 0.) / 3800.)) * mix(.75, 1.1, low) * mix(.75, 1.15, drift);
-  return clamp(max((far * mix(.62, 1.25, low) + band * .95) * uMistGain, fog * uFog), 0., 1.);
+  float mist = max((far * mix(.62, 1.25, low) + band * .95) * uMistGain, fog * uFog);
+  if (uFlat > .5) {
+    // 长卷：天头和卷首卷尾留白，山头从云里露出来
+    float top = smoothstep(5900., 8600., dist - p.y * 3.4 + (drift - .5) * 2000.);
+    float ends = smoothstep(uEnd - 1100., uEnd - 60., abs(dot(p, uAxis)) + (drift - .5) * 700.);
+    mist = max(mist, max(top, ends));
+  }
+  return clamp(mist, 0., 1.);
 }
 
 /** 雨是斜斜的细线，雪是飘落的圆点，各分远近三层 */
@@ -381,10 +402,10 @@ vec3 finish(vec3 color, vec2 px){
     // 青花：蓝料积聚处更深，外面一层釉光
     float blue = clamp(color.b - color.r, 0., 1.);
     color *= 1. - blue * (fbm(px * .05) - .42) * .6;
-    color += smoothstep(.55, .0, distance(vUv, vec2(.24, .9))) * .05;
+    color += smoothstep(.55, .0, distance(vUv, vec2(.24, .9))) * .05 * (1. - uFlat);
   } else if (uMode == 4) {
     // 漆器：漆面反光，加洒金
-    color += vec3(1., .8, .6) * smoothstep(.75, .0, abs(vUv.x * .5 + vUv.y - 1.05)) * .035;
+    color += vec3(1., .8, .6) * smoothstep(.75, .0, abs(vUv.x * .5 + vUv.y - 1.05)) * .035 * (1. - uFlat);
     vec2 cell = floor(px / 2.);
     color = mix(color, uGold, step(.9993, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453)) * .7);
   }
@@ -393,7 +414,7 @@ vec3 finish(vec3 color, vec2 px){
 
 void main(){
   vec3 ray = normalize(vRay);
-  vec2 px = gl_FragCoord.xy / uScale;
+  vec2 px = gl_FragCoord.xy / uScale + uOrigin;
   vec4 info = texture(uInfo, vUv);
   vec4 paint = texture(uColor, vUv);
   vec3 color = paint.rgb;
@@ -403,7 +424,7 @@ void main(){
   vec3 sky = mix(uMist, uSkyTop, smoothstep(0., .34, up + (fbm(ray.xz * 3. + ray.y * 6.) - .5) * .1));
   float cloud = smoothstep(.52, .78, fbm(vec2(ray.x * 5. + uTime * .004, ray.z * 5. + ray.y * 26.)));
   sky = mix(sky, uMist * 1.03, cloud * .5 * smoothstep(.0, .06, up));
-  if (uCloud > 0.) {
+  if (uCloud > 0. && uFlat < .5) {
     vec2 scroll = scrollCloud(ray);
     sky = mix(sky, mix(uMist, uWhite, .5), scroll.y * uCloud * .7);
     sky = mix(sky, mix(uInk, uGold, uNight), scroll.x * uCloud);
@@ -420,9 +441,10 @@ void main(){
   if (uNight > .2 && uMoon.y > 0.) sky = mix(sky, mix(uGold, vec3(1), .5), smoothstep(.9996, .9997, dot(ray, uMoon)) * uNight * (1. - veil));
   sky = mix(sky, mix(uMist, uSkyTop, .35), veil * .75);
 
-  if (info.a > 58000.) color = sky;
+  if (uFlat > .5) sky = uMist;
+  if (info.a > 58000.) { color = sky; haze = 1.; }
   else {
-    vec3 world = cameraPosition + ray * info.a;
+    vec3 world = vFrom + ray * info.a;
     // 勾线：物体编号、朝向、远近发生突变的地方落墨。取样点略微抖动，线条才像手画的
     float wobble = noise(px * .045) - .5;
     vec2 o = uPixel * uLine * (1. + wobble * .9);
@@ -449,6 +471,10 @@ void main(){
     color = mix(color, uMist, mist);
     haze = mist;
   }
+  if (uFlat > .5) { // 天头上的一轮日月，被山和近处的楼挡住
+    float disc = smoothstep(uDisc.z + 1., uDisc.z - 1., distance(px, uDisc.xy));
+    color = mix(color, mix(uSunColor, mix(uGold, vec3(1), .5), uNight), disc * smoothstep(.5, .9, haze) * .9 * (1. - veil));
+  }
 
   color = weather(color, px);
   color = finish(color, px);
@@ -458,7 +484,7 @@ void main(){
   float age = (fbm(px * .0035) - .5) * .09;
   color *= 1. + (weave + age) * mix(1., .6, uNight) * (uMode > 2 ? .25 : 1.); // 瓷和漆是光滑的
   vec2 v = vUv - .5;
-  color *= 1. - dot(v, v) * .22;
+  color *= 1. - dot(v, v) * .22 * (1. - uFlat);
   outColor = vec4(color, 1.);
 }
 `

@@ -5,6 +5,7 @@ import type { Atmosphere } from '../api/weather'
 import type { City } from '../data/cities'
 import type { Ground } from './data'
 import { FAR, NEAR } from './data'
+import { HALF, Handscroll, TALL } from './handscroll'
 import { between, tintAt } from './look'
 import { Quality } from './quality'
 import * as shaders from './shaders'
@@ -55,6 +56,8 @@ const makeUniforms = () => ({
   uNear: { value: null as THREE.Texture | null }, uFar: { value: null as THREE.Texture | null },
   uNearHalf: { value: NEAR }, uFarHalf: { value: FAR },
   uColor: { value: null as THREE.Texture | null }, uInfo: { value: null as THREE.Texture | null },
+  uFlat: { value: 0 }, uGaze: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3() }, uEnd: { value: HALF },
+  uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
 const PAINT = {
@@ -75,7 +78,7 @@ function maskTexture(image: ImageBitmap) {
 export class Stage {
   onLost = () => {}
   onUserMove = () => {}
-  private readonly modest = matchMedia('(pointer: coarse)').matches
+  readonly modest = matchMedia('(pointer: coarse)').matches
   private readonly renderer: THREE.WebGLRenderer
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 40, 60_000) // 长焦，接近国画的平行透视
   private readonly controls: OrbitControls
@@ -102,6 +105,11 @@ export class Stage {
   private last = 0
   private busyUntil = 0 // 这个时刻之前按满帧渲染
   private loadTime = 0
+  private look = 0
+  /** 横向长卷；不为空时用它的镜头 */
+  scroll: Handscroll | null = null
+  /** 长卷每画一帧之前调用，界面上的引首和拖尾跟着移动 */
+  onScroll: ((scroll: Handscroll) => void) | null = null
   /** 检测页用：转动时每画一帧报告一次与上一帧的间隔 */
   onFrame: ((delta: number) => void) | null = null
 
@@ -271,6 +279,7 @@ export class Stage {
   /** 时间、风格、天气。重复调用没有额外开销 */
   setScene({ city, style, hour, atmosphere }: Scene) {
     const { uniforms: u } = this
+    this.look = city.look
     const { azimuth, altitude } = sunAt(city, hour)
     const tint = tintAt(style, altitude, azimuth < 180)
     for (const [name, key] of Object.entries(PAINT)) u[name as keyof typeof PAINT].value.set(tint[key])
@@ -294,15 +303,7 @@ export class Stage {
 
     if (!source.equals(u.uSun.value)) {
       u.uSun.value.copy(source)
-      this.shadowCamera.position.copy(source).multiplyScalar(8000)
-      this.shadowCamera.lookAt(0, 0, 0)
-      this.shadowCamera.updateMatrixWorld()
-      u.uShadowMatrix.value
-        .makeTranslation(0.5, 0.5, 0.5)
-        .multiply(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5))
-        .multiply(this.shadowCamera.projectionMatrix)
-        .multiply(this.shadowCamera.matrixWorldInverse)
-      this.shadowDirty = true
+      this.aimShadow()
     }
 
     const { kind, strength, cloud } = atmosphere ?? { kind: 'clear', strength: 0, cloud: 0 }
@@ -312,6 +313,67 @@ export class Stage {
       fog: kind === 'fog' ? 1 : kind === 'clear' ? 0 : 0.35 + strength * 0.25,
       cloud,
     }
+  }
+
+  /** 影子的范围：平时只管市中心，长卷要管到两头 */
+  private aimShadow() {
+    const { shadowCamera: camera, uniforms: u } = this
+    const half = this.scroll ? HALF : SHADOW_HALF
+    Object.assign(camera, { left: -half, right: half, top: half, bottom: -half })
+    camera.updateProjectionMatrix()
+    camera.position.copy(u.uSun.value).multiplyScalar(8000)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+    u.uShadowMatrix.value
+      .makeTranslation(0.5, 0.5, 0.5)
+      .multiply(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5))
+      .multiply(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse)
+    this.shadowDirty = true
+  }
+
+  /** 展开或收起长卷 */
+  unroll(on: boolean) {
+    this.flight = null
+    this.scroll = null
+    if (on) {
+      this.scroll = new Handscroll()
+      this.scroll.aim(this.look, this.controls.target.y)
+      this.uniforms.uGaze.value.copy(this.scroll.gaze)
+      this.uniforms.uAxis.value.copy(this.scroll.axis)
+    }
+    this.controls.enabled = !on
+    this.uniforms.uFlat.value = on ? 1 : 0
+    this.uniforms.uOrigin.value.set(0, 0)
+    this.aimShadow()
+    this.resize()
+    this.quality.reset()
+  }
+
+  /** 把长卷的画心画成一张图，分段渲染后拼起来 */
+  captureScroll(height: number): HTMLCanvasElement {
+    const { scroll } = this
+    if (!scroll) throw new Error('长卷没有展开')
+    const metre = height / TALL
+    const width = Math.round(HALF * 2 * metre)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')!
+    const [TILE, EDGE] = [2048, 24] // 每段两边多画一点再裁掉，勾线才接得上
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(TILE + EDGE * 2, height, false)
+    this.frameTo(TILE + EDGE * 2, height, 900)
+    for (let x = 0; x < width; x += TILE) {
+      scroll.frame((x - EDGE) / metre - HALF, (x + TILE + EDGE) / metre - HALF)
+      this.uniforms.uOrigin.value.set((x - EDGE) / this.uniforms.uScale.value, 0)
+      this.render()
+      ctx.drawImage(this.renderer.domElement, EDGE, 0, TILE, height, x, 0, TILE, height)
+    }
+    this.resize()
+    this.render()
+    this.quality.reset()
+    return canvas
   }
 
   /** 把现在的画面留在上面，换好之后慢慢淡去 */
@@ -385,6 +447,7 @@ export class Stage {
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
     this.frameTo(Math.floor(width * ratio), Math.floor(height * ratio), height)
+    this.scroll?.resize(width / height)
   }
 
   /** 渲染尺寸。cssHeight 是画面按多高来看的，决定线条和纸纹的粗细 */
@@ -394,6 +457,11 @@ export class Stage {
     this.uniforms.uScale.value = scale
     this.uniforms.uPixel.value.set(1 / width, 1 / height).multiplyScalar(Math.max(1, scale * 0.85))
     this.camera.aspect = width / height
+    if (this.scroll) {
+      // 日月画在离左端两成多的地方
+      const perMetre = height / scale / TALL
+      this.uniforms.uDisc.value.set(HALF * 2 * perMetre * 0.23, (height / scale) * 0.84, (height / scale) * 0.045)
+    }
     // 竖屏时拉宽视角，避免两侧被裁掉太多
     this.camera.fov = this.camera.aspect < 1 ? 42 : 28
     this.camera.updateProjectionMatrix()
@@ -429,13 +497,22 @@ export class Stage {
 
   private frame = (now: number) => {
     const delta = now - this.last
-    const moving = this.flight !== null || this.controls.autoRotate || now < this.busyUntil
+    const { scroll } = this
+    const moving = scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil
     if (!moving && delta < IDLE_INTERVAL) return
     this.last = now
     if (moving && this.quality.tick(delta)) this.resize()
     if (moving) this.onFrame?.(delta)
     else this.quality.reset()
 
+    if (scroll) {
+      scroll.tick(Math.min(delta, 100) / 1000)
+      this.uniforms.uOrigin.value.x = Math.round((scroll.at - scroll.visible / 2 + HALF) * (this.container.clientHeight / TALL))
+      this.onScroll?.(scroll)
+      this.approach(1 - Math.exp(-delta / 700))
+      this.uniforms.uTime.value = now / 1000
+      return this.render()
+    }
     if (this.flight) {
       const { from, to, start } = this.flight
       const t = Math.min(1, Math.max(0, (now - start) / FLIGHT))
@@ -462,9 +539,15 @@ export class Stage {
     this.render()
   }
 
+  /** 马上按满帧画一会儿，拖动长卷时用 */
+  wake() {
+    this.busyUntil = performance.now() + 400
+  }
+
   private render() {
-    this.camera.updateMatrixWorld()
-    this.uniforms.uInverse.value.copy(this.camera.matrixWorld).multiply(this.camera.projectionMatrixInverse)
+    const camera = this.scroll?.camera ?? this.camera
+    camera.updateMatrixWorld()
+    this.uniforms.uInverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     if (this.shadowDirty) {
       this.shadowDirty = false
       this.renderer.setRenderTarget(this.shadowTarget)
@@ -473,8 +556,8 @@ export class Stage {
     }
     this.renderer.setRenderTarget(this.target)
     this.renderer.clear()
-    this.renderer.render(this.scene, this.camera)
+    this.renderer.render(this.scene, camera)
     this.renderer.setRenderTarget(null)
-    this.renderer.render(this.screen, this.camera)
+    this.renderer.render(this.screen, camera)
   }
 }

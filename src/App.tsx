@@ -7,6 +7,7 @@ import CityPicker from './components/CityPicker'
 import Controls from './components/Controls'
 import InfoPanel from './components/InfoPanel'
 import PosterDialog from './components/PosterDialog'
+import ScrollView from './components/ScrollView'
 import { CITIES, sealOf, type City } from './data/cities'
 import { useAsync } from './hooks/useAsync'
 import { useMinute } from './hooks/useMinute'
@@ -38,7 +39,9 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>(location.hash === '#check' ? 'check' : null) // 网址末尾加 #check 直接打开检测页
   const [turning, setTurning] = useState(false)
   const [touring, setTouring] = useState(false)
+  const [unrolled, setUnrolled] = useState(false) // 横向长卷
   const container = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLButtonElement>(null)
   const [stage, setStage] = useState<Stage | null>(null)
   useMinute()
@@ -121,7 +124,7 @@ export default function App() {
   useEffect(() => {
     const openSearch = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
-      if (e.key !== '/' || typing || document.querySelector('dialog[open]')) return
+      if (e.key !== '/' || typing || document.querySelector('dialog[open], .mount')) return
       e.preventDefault()
       setPanel('cities')
     }
@@ -144,14 +147,20 @@ export default function App() {
     setPanel('check')
   }
   const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
+  const poster = () => posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated: stats?.estimated ?? 0, colors })
+  const drawable = stats !== null && loading === null && !weather.loading // 画面没备好或天气还没回来时，装裱出来会缺内容
   const seals: [string, string] = [sealOf(city), style.seal]
 
   return (
     <LangContext value={lang}>
-      <div style={colors as CSSProperties} className="relative h-dvh overflow-hidden bg-surface text-text">
-        <div ref={container} role="img" aria-label={t.painting(place)} className="absolute inset-0" />
+      <div style={colors as CSSProperties} className={`relative h-dvh overflow-hidden text-text ${unrolled ? 'desk' : 'bg-surface'}`}>
+        <div ref={sheet} className="absolute inset-0">
+          {unrolled && <div aria-hidden className="mount" style={{ backgroundColor: style.mount }} />}
+          <div ref={container} role="img" aria-label={t.painting(place)} className={unrolled ? 'picture' : 'absolute inset-0'} />
+        </div>
+        {unrolled && stage && <ScrollView stage={stage} data={poster()} sheet={sheet} onClose={() => setUnrolled(false)} />}
 
-        <header className="colophon pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col">
+        {!unrolled && <header className="colophon pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col">
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
             <button ref={heading} title={t.switchCity} className="pointer-events-auto hover:text-accent" onClick={() => setPanel('cities')}>
               {city.name}
@@ -169,23 +178,35 @@ export default function App() {
               </span>
             ))}
           </div>
-        </header>
+        </header>}
 
-        <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2">
+        {!unrolled && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2">
           <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
             {t.cities}
           </button>
           <button className="chip" aria-pressed={panel === 'info'} onClick={() => toggle('info')}>
             {t.info}
           </button>
-          <button className="chip" aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
+          <button className="chip max-md:hidden" aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
             {t.orbit}
           </button>
           <button className="chip" aria-pressed={touring} title={t.tourHint(TOUR_INTERVAL / 1000)} onClick={() => setTouring((on) => !on)}>
             {t.tour}
           </button>
-          {/* 画面没备好或天气还没回来时，装裱出来会缺内容 */}
-          <button className="chip disabled:opacity-45" disabled={!stats || loading !== null || weather.loading} onClick={() => setPanel('poster')}>
+          <button
+            className="chip disabled:opacity-45"
+            disabled={!drawable}
+            title={t.handscrollHint}
+            onClick={() => {
+              setTurning(false)
+              setTouring(false)
+              setPanel(null)
+              setUnrolled(true)
+            }}
+          >
+            {t.handscroll}
+          </button>
+          <button className="chip disabled:opacity-45" disabled={!drawable} onClick={() => setPanel('poster')}>
             {t.frame}
           </button>
           <button
@@ -201,7 +222,7 @@ export default function App() {
           >
             {t.switchTo}
           </button>
-        </nav>
+        </nav>}
 
         {panel === 'info' && (
           <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
@@ -269,7 +290,7 @@ export default function App() {
           <PosterDialog
             stage={stage}
             onClose={() => setPanel(null)}
-            data={posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated: stats?.estimated ?? 0, colors })}
+            data={poster()}
           />
         )}
       </div>
