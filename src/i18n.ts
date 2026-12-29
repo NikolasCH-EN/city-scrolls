@@ -79,6 +79,23 @@ const zh = {
   japanNotice: '。日本地图数据的印刷品仅限教育或私人用途',
   download: '下载',
   close: '关闭',
+
+  check: '性能检测',
+  checkHint: '看看这台设备跑得顺不顺',
+  checking: (seconds: number) => `画面正在转动，还要 ${seconds} 秒，先不要操作`,
+  verdicts: { smooth: '很流畅', fine: '够用，偶尔会慢一点', slow: '偏慢。关掉其他占用显卡的程序，或把窗口缩小再试' },
+  frameRate: '平均',
+  slowest: '最慢时',
+  perSecond: (frames: number) => `每秒 ${frames} 帧`,
+  loadTime: '画出这座城市',
+  seconds: (n: number) => `${n.toFixed(1)} 秒`,
+  clarity: '清晰度',
+  canvas: '画面像素',
+  graphics: '显卡',
+  checkAgain: '再测一次',
+  copyResult: '复制结果',
+  copied: '已复制',
+  copyFailed: '没能复制，请截图',
 }
 
 const en: typeof zh = {
@@ -157,6 +174,23 @@ const en: typeof zh = {
   japanNotice: '. Prints of Japanese map data are for educational or private use only',
   download: 'Download',
   close: 'Close',
+
+  check: 'Performance check',
+  checkHint: 'See how well this device copes',
+  checking: (seconds) => `The view is turning. Leave it alone for ${seconds} more ${seconds === 1 ? 'second' : 'seconds'}`,
+  verdicts: { smooth: 'Smooth', fine: 'Good enough, with the odd slow moment', slow: 'Slow. Close other programs that use the graphics card, or try a smaller window' },
+  frameRate: 'Average',
+  slowest: 'Slowest moments',
+  perSecond: (frames) => `${frames} fps`,
+  loadTime: 'Time to paint this city',
+  seconds: (n) => `${n.toFixed(1)} s`,
+  clarity: 'Sharpness',
+  canvas: 'Pixels drawn',
+  graphics: 'Graphics card',
+  checkAgain: 'Check again',
+  copyResult: 'Copy result',
+  copied: 'Copied',
+  copyFailed: 'Couldn’t copy. Take a screenshot instead',
 }
 
 export type Text = typeof zh

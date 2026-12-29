@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { flushSync } from 'react-dom'
 import { atmosphereOf, fetchWeather } from './api/weather'
 import { fetchArticle } from './api/wikipedia'
+import CheckPanel from './components/CheckPanel'
 import CityPicker from './components/CityPicker'
 import Controls from './components/Controls'
 import InfoPanel from './components/InfoPanel'
@@ -21,7 +22,7 @@ import { momentsOf, viewAt, type Moment } from './scene/views'
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
 
-type Panel = 'cities' | 'info' | 'poster' | null
+type Panel = 'cities' | 'info' | 'poster' | 'check' | null
 
 export default function App() {
   const [lang, setLang] = useState(initialLang)
@@ -34,7 +35,7 @@ export default function App() {
   const [style, setStyle] = useState(STYLES[0])
   const [sky, setSky] = useState<Sky>('live')
   const [chosen, setChosen] = useState<Moment['id'] | number | null>(null) // 数字是自己拖出来的钟点，null 表示与当地时间同步
-  const [panel, setPanel] = useState<Panel>(null)
+  const [panel, setPanel] = useState<Panel>(location.hash === '#check' ? 'check' : null) // 网址末尾加 #check 直接打开检测页
   const [turning, setTurning] = useState(false)
   const [touring, setTouring] = useState(false)
   const container = useRef<HTMLDivElement>(null)
@@ -136,6 +137,12 @@ export default function App() {
     stage?.flyTo(moment ?? viewAt(city, localHour(city.tz)))
   }
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
+  function openCheck() {
+    // 检测时由检测页控制转动
+    setTurning(false)
+    setTouring(false)
+    setPanel('check')
+  }
   const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
   const seals: [string, string] = [sealOf(city), style.seal]
 
@@ -198,7 +205,12 @@ export default function App() {
 
         {panel === 'info' && (
           <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
-            <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={() => setPanel(null)} />
+            <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={() => setPanel(null)} onCheck={openCheck} />
+          </div>
+        )}
+        {panel === 'check' && stage && !loading && stats && (
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
+            <CheckPanel stage={stage} onClose={() => setPanel(null)} />
           </div>
         )}
         {panel === 'cities' && (

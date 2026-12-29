@@ -101,6 +101,9 @@ export class Stage {
   private ready = false
   private last = 0
   private busyUntil = 0 // 这个时刻之前按满帧渲染
+  private loadTime = 0
+  /** 检测页用：转动时每画一帧报告一次与上一帧的间隔 */
+  onFrame: ((delta: number) => void) | null = null
 
   constructor(private readonly container: HTMLElement) {
     const size = this.modest ? 2048 : 4096
@@ -173,6 +176,7 @@ export class Stage {
    */
   load(city: City, commit: () => View): Promise<Model['stats'] | null> {
     this.worker?.terminate()
+    const began = performance.now()
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     this.worker = worker
     return new Promise((resolve, reject) => {
@@ -194,6 +198,7 @@ export class Stage {
           this.camera.position.copy(this.positionOf({ ...view, distance: view.distance * 1.25 }))
           this.flyTo(view)
         })
+        this.loadTime = performance.now() - began
         resolve(data.model.stats)
       }
       const request: Request = { city, modest: this.modest }
@@ -338,6 +343,21 @@ export class Stage {
     this.controls.autoRotate = on
   }
 
+  /** 检测页用：这台设备和当前画面的情况 */
+  describe() {
+    const gl = this.renderer.getContext()
+    const detail = gl.getExtension('WEBGL_debug_renderer_info')
+    const { width, height } = this.renderer.domElement
+    return {
+      loadTime: this.loadTime,
+      clarity: this.quality.scale,
+      width,
+      height,
+      // 浏览器给的是 “ANGLE (厂商, 型号 (编号) Direct3D11 …, …)”，只留型号
+      graphics: String(gl.getParameter(detail ? detail.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \([^,]*, (.*?)( \(0x|,| Direct3D| OpenGL).*$/, '$1'),
+    }
+  }
+
   flyTo(view: View) {
     this.flight = { from: this.camera.position.clone(), to: this.positionOf(this.clearSight(view)), start: performance.now() }
   }
@@ -413,7 +433,8 @@ export class Stage {
     if (!moving && delta < IDLE_INTERVAL) return
     this.last = now
     if (moving && this.quality.tick(delta)) this.resize()
-    if (!moving) this.quality.reset()
+    if (moving) this.onFrame?.(delta)
+    else this.quality.reset()
 
     if (this.flight) {
       const { from, to, start } = this.flight

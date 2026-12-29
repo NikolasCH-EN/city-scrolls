@@ -51,7 +51,7 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 ## Progress
 
 - [x] **First release**: five styles, 18 cities plus search, weather and time of day, three poster formats, English and Chinese
-- [ ] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
+- [x] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
 - [ ] **The long scroll**: follow a river and unroll the city sideways as one continuous painting
 - [ ] **Showpieces**
   - Watch a city being painted stroke by stroke

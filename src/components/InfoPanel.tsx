@@ -23,9 +23,10 @@ interface Props {
   stats: Stats | null
   drawing: boolean
   onClose: () => void
+  onCheck: () => void
 }
 
-export default function InfoPanel({ city, weather, article, stats, drawing, onClose }: Props) {
+export default function InfoPanel({ city, weather, article, stats, drawing, onClose, onCheck }: Props) {
   const { lang, t } = useText()
   const w = weather.data
   const pending = weather.failed ? t.failed : t.loading
@@ -102,6 +103,10 @@ export default function InfoPanel({ city, weather, article, stats, drawing, onCl
             <a className="underline" href="./licenses.md" target="_blank" rel="noreferrer">
               {t.licenses}
             </a>
+            {' · '}
+            <button className="underline" title={t.checkHint} onClick={onCheck}>
+              {t.check}
+            </button>
           </p>
           {city.experimental && <p className="mt-1 text-xs leading-relaxed text-sub">{t.unverified}</p>}
         </div>
