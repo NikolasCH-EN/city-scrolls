@@ -35,6 +35,7 @@ export function buildStudio(context: BaseAudioContext): Studio {
 }
 
 let live: (Studio & { context: AudioContext }) | null = null
+let resting: ReturnType<typeof setTimeout> | undefined // 没有声音要放了，等余音散去就停下
 
 /** 浏览器只允许在点击之后出声，所以第一次用到时才打开 */
 export function openStudio(): Studio {
@@ -42,8 +43,18 @@ export function openStudio(): Studio {
     const context = new AudioContext()
     live = { ...buildStudio(context), context }
     // 切到别的标签页就安静
-    document.addEventListener('visibilitychange', () => void (document.hidden ? context.suspend() : context.resume()))
+    document.addEventListener('visibilitychange', () => void (document.hidden || resting !== undefined ? context.suspend() : context.resume()))
   }
+  clearTimeout(resting)
+  resting = undefined
   void live.context.resume()
   return live
+}
+
+/** 声音都关掉以后停止计算，省电 */
+export function restStudio() {
+  if (!live) return
+  const { context } = live
+  clearTimeout(resting)
+  resting = setTimeout(() => void context.suspend(), 8000)
 }

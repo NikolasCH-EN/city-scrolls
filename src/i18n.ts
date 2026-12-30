@@ -98,7 +98,7 @@ const zh = {
   formats: { scroll: '立轴', album: '册页', fan: '团扇' },
   posterAlt: (city: string, format: string) => `${city}海报预览，${format}`,
   pixels: (w: number, h: number) => `PNG，${w} × ${h} 像素`,
-  japanNotice: '。日本地图数据的印刷品仅限教育或私人用途',
+  japanNotice: '日本地图数据的印刷品仅限教育或私人用途',
   download: '下载',
   close: '关闭',
 
@@ -215,7 +215,7 @@ const en: typeof zh = {
   formats: { scroll: 'Hanging scroll', album: 'Album leaf', fan: 'Round fan' },
   posterAlt: (city, format) => `Preview of the ${city} poster, ${format.toLowerCase()}`,
   pixels: (w, h) => `PNG, ${w} × ${h} pixels`,
-  japanNotice: '. Prints of Japanese map data are for educational or private use only',
+  japanNotice: 'Prints of Japanese map data are for educational or private use only',
   download: 'Download',
   close: 'Close',
 

@@ -21,7 +21,7 @@ import { STYLES, type Style } from './scene/styles'
 import { chineseHour, formatHour, localHour } from './scene/sun'
 import { momentsOf, viewAt, type Moment } from './scene/views'
 import { Ambience, sceneryOf } from './sound/ambience'
-import { openStudio } from './sound/studio'
+import { openStudio, restStudio } from './sound/studio'
 
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
@@ -70,7 +70,7 @@ export default function App() {
   const entry = (lang === 'en' && city.latin) || city.wiki
   const article = useAsync(`${lang}:${entry}`, (signal) => fetchArticle(entry, lang, signal))
   const w = weather.data
-  const { data: pairWeather } = useAsync(`${pair?.city.center}`, (signal) => (pair ? fetchWeather(pair.city.center, signal) : Promise.resolve(null)), WEATHER_REFRESH)
+  const { data: pairWeather, loading: pairWeatherLoading } = useAsync(`${pair?.city.center}`, (signal) => (pair ? fetchWeather(pair.city.center, signal) : Promise.resolve(null)), WEATHER_REFRESH)
 
   const today = new Date().toDateString()
   const moments = useMemo(() => momentsOf(city), [city, today])
@@ -143,10 +143,13 @@ export default function App() {
 
   useEffect(() => {
     if (ambience.current) ambience.current.volume = sounding ? (listening ? 0.4 : 1) : 0
+    if (!sounding && !listening) restStudio()
   }, [sounding, listening])
   useEffect(() => {
-    if (atmosphere && stage) ambience.current?.set(sceneryOf(atmosphere, stage.wet, sky === 'live' && w ? w.wind : null))
-  }, [sounding, atmosphere, stage, stats, sky, w])
+    if (!stage || (!atmosphere && weather.loading)) return
+    // 天气没取到时当作晴天
+    ambience.current?.set(sceneryOf(atmosphere ?? { kind: 'clear', strength: 0, cloud: 0 }, stage.wet, sky === 'live' && w ? w.wind : null))
+  }, [sounding, atmosphere, stage, stats, sky, w, weather.loading])
 
   const moving = (turning || touring) && panel !== 'poster'
   useEffect(() => {
@@ -185,13 +188,15 @@ export default function App() {
     setPanel('check')
   }
   const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
+  // 楼高有多少是估算的，合卷时两城一起算
+  const drawn = [stats, pair?.stage ? pair.stats : null].filter((s) => s !== null)
+  const total = drawn.reduce((sum, s) => sum + s.count, 0)
+  const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
   const poster = () => {
-    const drawn = [stats, pair?.stage ? pair.stats : null].filter((s) => s !== null)
-    const total = drawn.reduce((sum, s) => sum + s.count, 0)
-    const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
-    const own = posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated, colors })
+    const live = sky === 'live' && Boolean(w || (pair?.stage && pairWeather))
+    const own = posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, live, style, estimated, colors })
     if (!pair?.stage) return own
-    const other = posterData({ lang, city: pair.city, hour: pairHour, weather: null, style, estimated, colors })
+    const other = posterData({ lang, city: pair.city, hour: pairHour, weather: null, live, style, estimated, colors })
     return pairData(lang, [city, own], [pair.city, other])
   }
   const separate = () => {
@@ -227,6 +232,7 @@ export default function App() {
             silent={bare !== null && bare > 0.6}
             onListen={setListening}
             pairing={pair !== null}
+            waiting={pair !== null && !pair.failed && (!pair.stage || (sky === 'live' && pairWeatherLoading))}
             onPair={() => (pair ? separate() : setChoosing((on) => !on))}
             onClose={() => {
               setUnrolled(false)
@@ -290,6 +296,8 @@ export default function App() {
               setTurning(false)
               setTouring(false)
               setPanel(null)
+              setFailed(null) // 展开以后不能再换城
+              stage?.finish()
               setBrush(null)
               setUnrolled(true)
             }}
@@ -301,7 +309,8 @@ export default function App() {
             aria-pressed={sounding}
             title={t.soundHint}
             onClick={() => {
-              ambience.current ??= new Ambience(openStudio())
+              const studio = openStudio()
+              ambience.current ??= new Ambience(studio)
               setSounding((on) => !on)
             }}
           >
@@ -338,8 +347,11 @@ export default function App() {
         {choosing && (
           <div className="pointer-events-none absolute top-16 bottom-40 left-6 z-30 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:w-auto short:top-12 short:bottom-2">
             <CityPicker
-              onSelect={(next) => next.name !== city.name && setPair({ city: next, round: 0, stage: null, stats: null, failed: false })}
-              onClose={() => setChoosing(false)}
+              onSelect={(next) => String(next.center) !== String(city.center) && setPair({ city: next, round: 0, stage: null, stats: null, failed: false })}
+              onClose={() => {
+                setChoosing(false)
+                document.querySelector<HTMLElement>('.picture[tabindex]')?.focus({ preventScroll: true })
+              }}
             />
           </div>
         )}
@@ -433,7 +445,7 @@ export default function App() {
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}
           <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">{t.terrain} Terrain Tiles</a>{' '}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t.weather} Open-Meteo</a>{' '}
-          {stats && stats.estimated > 0 && t.estimatedShare(Math.round(stats.estimated * 100))}
+          {estimated > 0 && t.estimatedShare(Math.round(estimated * 100))}
         </p>
 
         {panel === 'poster' && stage && (

@@ -92,7 +92,7 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
           </div>
           <p className="mt-4 text-xs leading-relaxed text-sub">
             {t.pixels(template.width, template.height)}
-            {snapshot.japanese && t.japanNotice}
+            {snapshot.japanese && <span className="mt-1 block">{t.japanNotice}</span>}
           </p>
           <a
             href={image}

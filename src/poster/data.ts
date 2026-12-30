@@ -36,11 +36,12 @@ interface Source {
   hour: number
   weather: Weather | null
   style: Style
+  live: boolean // 画面用了实况天气
   estimated: number
   colors: Record<'--paper' | '--ink' | '--accent' | '--on-accent', string>
 }
 
-export function posterData({ lang, city, hour, weather: w, style, estimated, colors }: Source): PosterData {
+export function posterData({ lang, city, hour, weather: w, live, style, estimated, colors }: Source): PosterData {
   const t = TEXT[lang]
   const zh = lang === 'zh'
   const same = (text: string): Written => ({ vertical: text, horizontal: text })
@@ -67,7 +68,7 @@ export function posterData({ lang, city, hour, weather: w, style, estimated, col
     credits: [
       '© OpenStreetMap contributors　© OpenMapTiles　OpenFreeMap',
       'openstreetmap.org/copyright', // 图片里点不开链接，要写出网址
-      [`${t.terrain} Terrain Tiles`, w && `${t.weather} Open-Meteo`].filter(Boolean).join('　'),
+      [`${t.terrain} Terrain Tiles`, live && `${t.weather} Open-Meteo`].filter(Boolean).join('　'),
       [new Intl.DateTimeFormat('sv-SE', { timeZone: city.tz }).format(date), estimated > 0 && t.estimatedShare(Math.round(estimated * 100))]
         .filter(Boolean)
         .join('　'),

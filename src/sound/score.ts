@@ -34,7 +34,7 @@ export function compose(towers: Float32Array, scroll: Handscroll): Note[] {
     const i = tallest[beat]
     if (i < 0) continue
     const [x, z, y, height] = towers.subarray(i, i + 4)
-    const grand = towers[i + 4] > 0 && !(beat && towers[tallest[beat - 1] + 4] > 0)
+    const grand = towers[i + 4] > 0 && !(beat && tallest[beat - 1] >= 0 && towers[tallest[beat - 1] + 4] > 0)
     // 只有冒出头的楼才出声，其余留白；每四拍的头一拍放宽
     const peak = height > heightOf(beat - 1) && height >= heightOf(beat + 1)
     const rank = ranked.findIndex((h) => h >= height) / ranked.length

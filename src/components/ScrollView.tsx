@@ -20,12 +20,13 @@ interface Props {
   silent: boolean // 楼群隐去以后没有琴声
   onListen: (on: boolean) => void
   pairing: boolean // 已经选了另一座城
+  waiting: boolean // 另一座城还没备好，先不能存图
   onPair: () => void
   onClose: () => void
 }
 
 /** 横向长卷：画面由 stage 实时渲染，这里管引首、拖尾、拖动和导出 */
-export default function ScrollView({ stage, partner, data, sheet, silent, onListen, pairing, onPair, onClose }: Props) {
+export default function ScrollView({ stage, partner, data, sheet, silent, onListen, pairing, waiting, onPair, onClose }: Props) {
   const { t } = useText()
   const desk = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLCanvasElement>(null)
@@ -313,10 +314,10 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
         <button className="chip disabled:opacity-45" aria-pressed={listening} disabled={silent} title={silent ? t.listenSilent : t.listenHint} onClick={() => listen(!listening)}>
           {t.listen}
         </button>
-        <button className="chip" aria-pressed={pairing} title={t.pairHint} onClick={onPair}>
+        <button className="chip disabled:opacity-45" aria-pressed={pairing} disabled={saving === 'busy'} title={t.pairHint} onMouseDown={(e) => e.preventDefault()} onClick={onPair}>
           {t.pair}
         </button>
-        <button className="chip disabled:opacity-45" disabled={saving === 'busy'} onClick={save}>
+        <button className="chip disabled:opacity-45" disabled={saving === 'busy' || waiting} onClick={save}>
           {saving === 'busy' ? t.framing : saving === 'failed' ? t.frameFailed : t.saveScroll}
         </button>
         <input

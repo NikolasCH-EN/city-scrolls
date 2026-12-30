@@ -1,4 +1,5 @@
 import { HALF, HEAD, MELT, REACH, SPAN, TAIL, TALL } from '../scene/handscroll'
+import { TEXT } from '../i18n'
 import type { Stage } from '../scene/stage'
 import type { PosterData } from './data'
 import { brocade, DARK, fill, FONT, loadFonts, PAPER, seal, toBlob, write } from './templates'
@@ -77,7 +78,8 @@ export function drawTail(ctx: CanvasRenderingContext2D, d: PosterData, h: number
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.font = `600 ${h * 0.017}px ${FONT}`
-  d.credits.forEach((line, i) => ctx.fillText(line, left + h * 0.04, h * (0.965 - (d.credits.length - 1 - i) * 0.025), right - left - h * 0.08))
+  const credits = d.japanese ? [...d.credits, TEXT[d.english ? 'en' : 'zh'].japanNotice] : d.credits
+  credits.forEach((line, i) => ctx.fillText(line, left + h * 0.04, h * (0.965 - (credits.length - 1 - i) * 0.025), right - left - h * 0.08))
 }
 
 /** 整卷画成一张超宽图 */

@@ -98,6 +98,7 @@ export class Stage {
   private readonly materials: Record<'terrain' | 'city' | 'tree' | 'cable', THREE.ShaderMaterial>
   private quality = new Quality()
   private partner: Stage | null = null // 双城合璧时接在左边的另一座城
+  private asleep = false // 作为第二座城还没露面时，不占画布的显存
   private readonly observer: ResizeObserver
   private model = new THREE.Group()
   private shadows = new THREE.Group()
@@ -130,7 +131,8 @@ export class Stage {
 
   /** led 为真时自己不动，由主卷带着画 */
   constructor(private readonly container: HTMLElement, private readonly led = false) {
-    const size = this.modest ? 2048 : 4096
+    const lean = led && this.modest // 手机上同时有两张画布，第二张省着用
+    const size = lean ? 1024 : this.modest ? 2048 : 4096
     this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.renderer.autoClear = false
@@ -154,7 +156,7 @@ export class Stage {
     })
     this.casters.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
     this.uniforms.uShadowMap.value = this.shadowTarget.depthTexture
-    this.target = new THREE.WebGLRenderTarget(1, 1, { count: 2, samples: 4, type: THREE.HalfFloatType })
+    this.target = new THREE.WebGLRenderTarget(1, 1, { count: 2, samples: lean ? 2 : 4, type: THREE.HalfFloatType })
     this.uniforms.uColor.value = this.target.textures[0]
     this.uniforms.uInfo.value = this.target.textures[1]
 
@@ -399,6 +401,10 @@ export class Stage {
     if (!scroll) return [from, to]
     const shown = to > 0
     container.style.visibility = shown ? 'visible' : 'hidden'
+    if (this.asleep === shown) {
+      this.asleep = !shown
+      this.resize()
+    }
     if (!shown) return [from, to]
     container.style.maskImage = `linear-gradient(90deg, #000 ${from * 100}%, transparent ${to * 100}%)`
     scroll.at = lead.at + SPAN
@@ -414,6 +420,10 @@ export class Stage {
   captureScroll(height: number, left = -HALF, right = HALF): HTMLCanvasElement {
     const { scroll } = this
     if (!scroll) throw new Error('长卷没有展开')
+    // 另一座城没露面时，天气和楼群还停在旧的样子
+    this.settle()
+    this.bare.now = this.bare.to
+    this.sink()
     const metre = height / TALL
     const width = Math.round((right - left) * metre)
     const canvas = document.createElement('canvas')
@@ -531,6 +541,12 @@ export class Stage {
   private resize() {
     const { clientWidth: width, clientHeight: height } = this.container
     if (!width || !height) return
+    if (this.asleep) {
+      this.renderer.setPixelRatio(1)
+      this.renderer.setSize(1, 1, false)
+      this.target.setSize(1, 1)
+      return
+    }
     const ratio = Math.min(devicePixelRatio, 2) * this.quality.scale
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
