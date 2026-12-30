@@ -27,6 +27,7 @@ THREE.ColorManagement.enabled = false // 颜料按屏幕颜色直接调，不做
 const { lerp, degToRad, radToDeg } = THREE.MathUtils
 const SHADOW_HALF = 3400
 const FLIGHT = 2600
+const PAINTING = 7000 // 落笔成画要多久
 const IDLE_INTERVAL = 30 // 镜头不动时只有水和云在慢慢动，约 30 帧就够，省电
 
 const direction = (azimuth: number, altitude: number) => {
@@ -58,6 +59,7 @@ const makeUniforms = () => ({
   uColor: { value: null as THREE.Texture | null }, uInfo: { value: null as THREE.Texture | null },
   uFlat: { value: 0 }, uGaze: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3() }, uEnd: { value: HALF },
   uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() },
+  uDraw: { value: 1 }, uCity: { value: 1 }, uSink: { value: 0 },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
 const PAINT = {
@@ -78,6 +80,8 @@ function maskTexture(image: ImageBitmap) {
 export class Stage {
   onLost = () => {}
   onUserMove = () => {}
+  /** 落笔成画结束，或者被跳过 */
+  onPainted = () => {}
   readonly modest = matchMedia('(pointer: coarse)').matches
   private readonly renderer: THREE.WebGLRenderer
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 40, 60_000) // 长焦，接近国画的平行透视
@@ -106,6 +110,10 @@ export class Stage {
   private busyUntil = 0 // 这个时刻之前按满帧渲染
   private loadTime = 0
   private look = 0
+  private haste = 1 // 作画的快慢
+  private spinning = false
+  private bare = { now: 0, to: 0, pace: 1 } // 见山：楼群隐去了多少
+  private peak = 0 // 最高的楼有多高
   /** 横向长卷；不为空时用它的镜头 */
   scroll: Handscroll | null = null
   /** 长卷每画一帧之前调用，界面上的引首和拖尾跟着移动 */
@@ -127,6 +135,7 @@ export class Stage {
     Object.assign(this.controls, { enableDamping: true, minDistance: 700, maxDistance: 9000, minPolarAngle: 0.35, maxPolarAngle: 1.5, autoRotateSpeed: 0.35 })
     this.controls.addEventListener('start', () => {
       this.flight = null
+      this.hurry()
       this.onUserMove()
     })
     this.controls.addEventListener('change', () => (this.busyUntil = performance.now() + 400))
@@ -147,7 +156,7 @@ export class Stage {
       terrain: material(shaders.terrainVertex, shaders.terrainFragment),
       city: material(shaders.cityVertex, shaders.cityFragment),
       tree: material(shaders.treeVertex, shaders.treeFragment),
-      cable: material(shaders.terrainVertex, shaders.cableFragment),
+      cable: material(shaders.cableVertex, shaders.cableFragment),
     }
     const fullscreen = (m: THREE.ShaderMaterial) => {
       m.depthTest = m.depthWrite = false
@@ -180,9 +189,9 @@ export class Stage {
 
   /**
    * 加载城市。模型备好后先定住旧画面，再调用 commit 让界面和场景参数一起换过去，最后溶解。
-   * 期间又加载别的城市时，这一次作废，返回 null。
+   * paint 为真时从一张白纸开始画。期间又加载别的城市时，这一次作废，返回 null。
    */
-  load(city: City, commit: () => View): Promise<Model['stats'] | null> {
+  load(city: City, paint: boolean, commit: () => View): Promise<Model['stats'] | null> {
     this.worker?.terminate()
     const began = performance.now()
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -203,8 +212,11 @@ export class Stage {
         this.transition(() => {
           this.install(data.model)
           const view = this.clearSight(commit())
-          this.camera.position.copy(this.positionOf({ ...view, distance: view.distance * 1.25 }))
-          this.flyTo(view)
+          this.uniforms.uDraw.value = paint ? 0 : 1
+          this.haste = 1
+          this.camera.position.copy(this.positionOf(paint ? view : { ...view, distance: view.distance * 1.25 }))
+          if (paint) this.flight = null
+          else this.flyTo(view)
         })
         this.loadTime = performance.now() - began
         resolve(data.model.stats)
@@ -228,8 +240,11 @@ export class Stage {
     }
   }
 
-  private install({ height, buildings, trees, nearMask, farMask }: Model) {
+  private install({ height, buildings, trees, nearMask, farMask, peak }: Model) {
     this.clear()
+    this.peak = peak
+    this.bare = { now: 0, to: 0, pace: 1 }
+    this.sink()
     this.uniforms.uNear.value = maskTexture(nearMask)
     this.uniforms.uFar.value = maskTexture(farMask)
     this.ground = heightAt(height)
@@ -336,6 +351,7 @@ export class Stage {
   unroll(on: boolean) {
     this.flight = null
     this.scroll = null
+    this.finish()
     if (on) {
       this.scroll = new Handscroll()
       this.scroll.aim(this.look, this.controls.target.y)
@@ -402,7 +418,35 @@ export class Stage {
   }
 
   set turning(on: boolean) {
-    this.controls.autoRotate = on
+    this.spinning = on
+  }
+
+  /** 几笔带过，马上画完 */
+  hurry() {
+    this.haste = 14
+  }
+
+  /** 不等了，直接是画好的样子 */
+  finish() {
+    if (this.uniforms.uDraw.value === 1) return
+    this.uniforms.uDraw.value = 1
+    this.onPainted()
+  }
+
+  /** 见山：amount 为 1 时楼群全部隐去，duration 是从头到尾要多少毫秒 */
+  reveal(amount: number, duration: number) {
+    Object.assign(this.bare, { to: amount, pace: 1 / duration })
+  }
+
+  /** 楼群整体往地下沉，矮的先不见，高楼留到最后 */
+  private sink() {
+    const { now } = this.bare
+    const { uniforms: u } = this
+    u.uCity.value = 1 - now
+    u.uSink.value = (this.peak * 1.1 + 120) * now ** 3
+    const [, city] = this.shadows.children
+    if (city) city.position.y = -u.uSink.value
+    this.shadowDirty = true
   }
 
   /** 检测页用：这台设备和当前画面的情况 */
@@ -470,6 +514,7 @@ export class Stage {
   /** 按指定像素尺寸重画当前视角，用于海报 */
   capture(width: number, height: number): HTMLCanvasElement {
     if (!this.ready) throw new Error('画面还没有准备好')
+    this.finish()
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(width, height, false)
     this.frameTo(width, height, 900)
@@ -497,13 +542,25 @@ export class Stage {
 
   private frame = (now: number) => {
     const delta = now - this.last
-    const { scroll } = this
-    const moving = scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil
+    const { scroll, bare } = this
+    const { uDraw } = this.uniforms
+    const painting = uDraw.value < 1
+    this.controls.autoRotate = this.spinning && !painting
+    const moving = painting || bare.now !== bare.to || (scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil)
     if (!moving && delta < IDLE_INTERVAL) return
     this.last = now
     if (moving && this.quality.tick(delta)) this.resize()
     if (moving) this.onFrame?.(delta)
     else this.quality.reset()
+    if (painting) {
+      uDraw.value = Math.min(1, uDraw.value + (Math.min(delta, 100) / PAINTING) * this.haste)
+      if (uDraw.value === 1) this.onPainted()
+    }
+    if (bare.now !== bare.to) {
+      const step = Math.min(delta, 100) * bare.pace
+      bare.now += Math.min(step, Math.max(-step, bare.to - bare.now))
+      this.sink()
+    }
 
     if (scroll) {
       scroll.tick(Math.min(delta, 100) / 1000)

@@ -62,6 +62,41 @@ function sampler(data: Uint8ClampedArray, size: number) {
 }
 const inNear = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < NEAR
 
+/** 开运算：先取附近最低，再取附近最高，再抹平。比半径窄的凸起（楼群）会消失，成片的山坡不变 */
+function open(grid: Float32Array, width: number, radius: number) {
+  const height = grid.length / width
+  const sweep = (from: Float32Array, pick: (a: number, b: number) => number) => {
+    for (const [stride, count, step, lines] of [[1, width, width, height], [width, height, 1, width]]) {
+      const next = new Float32Array(from.length)
+      for (let line = 0; line < lines; line++)
+        for (let i = 0; i < count; i++) {
+          let best = from[line * step + i * stride]
+          for (let j = Math.max(0, i - radius); j <= Math.min(count - 1, i + radius); j++) best = pick(best, from[line * step + j * stride])
+          next[line * step + i * stride] = best
+        }
+      from = next
+    }
+    return from
+  }
+  const mean = (from: Float32Array) => {
+    const half = Math.max(1, radius >> 1)
+    for (const [stride, count, step, lines] of [[1, width, width, height], [width, height, 1, width]]) {
+      const next = new Float32Array(from.length)
+      for (let line = 0; line < lines; line++) {
+        let [sum, n] = [0, 0]
+        for (let i = -half; i < count; i++) {
+          if (i + half < count) [sum, n] = [sum + from[line * step + (i + half) * stride], n + 1]
+          if (i - half - 1 >= 0) [sum, n] = [sum - from[line * step + (i - half - 1) * stride], n - 1]
+          if (i >= 0) next[line * step + i * stride] = sum / n
+        }
+      }
+      from = next
+    }
+    return from
+  }
+  return mean(sweep(sweep(grid, Math.min), Math.max))
+}
+
 export async function loadCity([lng, lat]: City['center'], maskSize: number) {
   const [x0, y0] = [mercatorX(lng), mercatorY(lat)]
   const scale = EARTH * Math.cos((lat * Math.PI) / 180)
@@ -118,16 +153,18 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
       grid = next
     }
     const unit = (2 ** z * 256) / scale
+    const bare = open(grid, width, Math.round(170 * unit))
     const originX = x0 * 2 ** z * 256 - minX * 256 - 0.5
     const originY = y0 * 2 ** z * 256 - minY * 256 - 0.5
-    return (x: number, z: number) => {
+    /** bareness 为 1 时取去掉楼群以后的地面 */
+    return (x: number, z: number, bareness = 0) => {
       const px = clamp(x * unit + originX, 0, width - 1.001)
       const py = clamp(z * unit + originY, 0, height - 1.001)
       const i = Math.floor(py) * width + Math.floor(px)
       const [fx, fy] = [px % 1, py % 1]
-      return (
-        (grid[i] * (1 - fx) + grid[i + 1] * fx) * (1 - fy) + (grid[i + width] * (1 - fx) + grid[i + width + 1] * fx) * fy
-      )
+      const read = (g: Float32Array) =>
+        (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + width] * (1 - fx) + g[i + width + 1] * fx) * fy
+      return bareness === 0 ? read(grid) : read(grid) * (1 - bareness) + read(bare) * bareness
     }
   }
 
@@ -237,9 +274,25 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
   const breadth = sampler(shrink(40), 40)
   const openness = (x: number, z: number) => breadth(x, z) / 255
 
+  // 哪里楼多：把楼的轮廓画在小图上，再缩小晕开
+  const [plan, planCtx] = paper(400)
+  planCtx.fillStyle = '#f00'
+  for (const visit of nearTiles)
+    visit('building', (rings) => {
+      trace(planCtx, rings, NEAR, 400 / (NEAR * 2))
+      planCtx.fill()
+    })
+  const [, blocks] = paper(50)
+  blocks.imageSmoothingQuality = 'high'
+  blocks.drawImage(plan, 0, 0, 50, 50)
+  const density = sampler(blocks.getImageData(0, 0, 50, 50).data, 50)
+  const built = (x: number, z: number) => (inNear(x, z) ? smooth(0.05, 0.18, density(x, z) / 255) : 0)
+
   const raw = (x: number, z: number) => {
     const t = smooth(NEAR + 1200, NEAR - 200, Math.max(Math.abs(x), Math.abs(z)))
-    return t === 0 ? farDem(x, z) : t === 1 ? nearDem(x, z) : farDem(x, z) * (1 - t) + nearDem(x, z) * t
+    if (t === 0) return farDem(x, z)
+    const near = nearDem(x, z, built(x, z))
+    return t === 1 ? near : farDem(x, z) * (1 - t) + near * t
   }
   // 主水面的高度：取中心附近所有水面的中位数，作为全图的零点。没有水面，或水面只是山上的水库时，改用低处的地面
   const levels: number[] = []

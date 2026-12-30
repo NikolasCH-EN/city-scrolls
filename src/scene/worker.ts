@@ -19,6 +19,7 @@ async function make({ city, modest }: Request) {
     height,
     buildings,
     stats,
+    peak: buildings.info.reduce((top, v, i) => ((i % 4 === 1 || i % 4 === 2) && v > top ? v : top), 0),
     trees: plantTrees(data, at, modest ? 7_000 : 18_000),
     nearMask: data.nearMask.transferToImageBitmap(),
     farMask: data.farMask.transferToImageBitmap(),

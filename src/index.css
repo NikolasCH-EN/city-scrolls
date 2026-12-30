@@ -44,6 +44,42 @@ button:disabled {
   writing-mode: vertical-rl;
   text-shadow: 0 0 10px var(--paper), 0 0 4px var(--paper);
 }
+/* 画完以后才题款：竖着写下来，再依次盖印 */
+.colophon.drawing {
+  opacity: 0;
+}
+.colophon.signing {
+  & h1,
+  & > div:first-of-type {
+    animation: write 1.1s cubic-bezier(0.4, 0, 0.3, 1) backwards;
+  }
+  & > div:first-of-type {
+    animation-delay: 0.8s;
+  }
+  & span {
+    animation: stamp 0.32s cubic-bezier(0.5, 0, 0.9, 0.5) 1.9s backwards;
+  }
+  & span + span {
+    animation-delay: 2.4s;
+  }
+}
+@keyframes write {
+  from {
+    clip-path: inset(-20px -20px 100% -20px);
+  }
+  to {
+    clip-path: inset(-20px -20px -20px -20px);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  40% {
+    opacity: 0.9;
+  }
+}
 .chip {
   @apply shrink-0 rounded-[3px] px-2.5 py-1.5 leading-tight whitespace-nowrap hover:bg-fill aria-pressed:bg-accent aria-pressed:text-on-accent max-md:lang-en:px-1.5 max-md:lang-en:text-[13px];
 }

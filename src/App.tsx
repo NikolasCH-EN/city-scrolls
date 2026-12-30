@@ -22,6 +22,7 @@ import { momentsOf, viewAt, type Moment } from './scene/views'
 
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Panel = 'cities' | 'info' | 'poster' | 'check' | null
 
@@ -40,6 +41,8 @@ export default function App() {
   const [turning, setTurning] = useState(false)
   const [touring, setTouring] = useState(false)
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
+  const [brush, setBrush] = useState<'drawing' | 'signing' | null>(null) // 落笔成画：先作画，再题款盖印
+  const [bare, setBare] = useState<number | null>(null) // 见山：楼群隐去多少，null 表示没有打开
   const container = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLButtonElement>(null)
@@ -74,6 +77,7 @@ export default function App() {
     }
     created.onLost = () => setBroken('contextLost')
     created.onUserMove = () => setTurning(false)
+    created.onPainted = () => setBrush('signing')
     setStage(created)
     return () => {
       created.onLost = () => {}
@@ -87,10 +91,15 @@ export default function App() {
     if (!stage) return
     setLoading(next)
     setFailed(null)
+    const paint = panel !== 'check' && !calm()
     stage
-      .load(next, () => {
+      .load(next, paint, () => {
         const { current } = latest
-        flushSync(() => setCity(next))
+        flushSync(() => {
+          setCity(next)
+          setBare(null)
+          setBrush(paint ? 'drawing' : null)
+        })
         return momentsOf(next).find((m) => m.id === current) ?? viewAt(next, typeof current === 'number' ? current : localHour(next.tz))
       })
       .then(
@@ -144,6 +153,7 @@ export default function App() {
     // 检测时由检测页控制转动
     setTurning(false)
     setTouring(false)
+    stage?.finish()
     setPanel('check')
   }
   const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
@@ -160,7 +170,7 @@ export default function App() {
         </div>
         {unrolled && stage && <ScrollView stage={stage} data={poster()} sheet={sheet} onClose={() => setUnrolled(false)} />}
 
-        {!unrolled && <header className="colophon pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col">
+        {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
             <button ref={heading} title={t.switchCity} className="pointer-events-auto hover:text-accent" onClick={() => setPanel('cities')}>
               {city.name}
@@ -180,7 +190,7 @@ export default function App() {
           </div>
         </header>}
 
-        {!unrolled && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2">
+        {!unrolled && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
           <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
             {t.cities}
           </button>
@@ -196,11 +206,26 @@ export default function App() {
           <button
             className="chip disabled:opacity-45"
             disabled={!drawable}
+            aria-pressed={bare !== null}
+            title={t.landHint}
+            onClick={() => {
+              stage?.finish()
+              const next = bare === null ? 1 : null
+              setBare(next)
+              stage?.reveal(next ?? 0, calm() ? 1 : 4500)
+            }}
+          >
+            {t.land}
+          </button>
+          <button
+            className="chip disabled:opacity-45"
+            disabled={!drawable}
             title={t.handscrollHint}
             onClick={() => {
               setTurning(false)
               setTouring(false)
               setPanel(null)
+              setBrush(null)
               setUnrolled(true)
             }}
           >
@@ -225,17 +250,17 @@ export default function App() {
         </nav>}
 
         {panel === 'info' && (
-          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
             <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={() => setPanel(null)} onCheck={openCheck} />
           </div>
         )}
-        {panel === 'check' && stage && !loading && stats && (
-          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
+        {panel === 'check' && stage && !loading && stats && brush !== 'drawing' && (
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
             <CheckPanel stage={stage} onClose={() => setPanel(null)} />
           </div>
         )}
         {panel === 'cities' && (
-          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-20 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-16 max-md:w-auto short:top-2 short:bottom-2">
+          <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-20 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:w-auto short:top-2 short:bottom-2">
             <CityPicker
               onSelect={(next) => {
                 setTouring(false) // 否则稍后会被巡游带走
@@ -262,6 +287,34 @@ export default function App() {
             <p role="status" className="panel px-4 py-2">
               {t.drawing(cityName(loading, lang))}
             </p>
+          )}
+          {brush === 'drawing' && !loading && (
+            <p className="panel flex items-center gap-2 py-1.5 pr-1.5 pl-4">
+              <span role="status">{t.drawing(place)}</span>
+              <button className="chip" onClick={() => stage?.hurry()}>
+                {t.skip}
+              </button>
+            </p>
+          )}
+          {bare !== null && !unrolled && (
+            <label className="panel flex w-full max-w-md items-center gap-3 px-4 py-2">
+              {t.buildingsShown}
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={bare}
+                aria-label={t.landLabel}
+                className="h-7 min-w-0 flex-1 accent-accent"
+                onChange={(e) => {
+                  const value = Number(e.target.value)
+                  setBare(value)
+                  stage?.reveal(value, 600)
+                }}
+              />
+              {t.landShown}
+            </label>
           )}
           <Controls
             city={city}

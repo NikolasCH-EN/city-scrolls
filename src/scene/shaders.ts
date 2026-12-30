@@ -14,6 +14,7 @@ uniform float uScale; // 画面高度相对 900 像素的倍数，纸纹和雨�
 uniform sampler2D uNoise;
 uniform float uFlat; // 1 表示横向长卷的平行投影
 uniform vec3 uGaze; // 平行投影时的视线方向
+uniform float uCity; // 楼群、街道画出多少，1 是全部，0 只剩山川
 
 /** 离镜头多远。平行投影时所有视线平行，量的是深度 */
 float depthOf(vec3 p){ return uFlat > .5 ? dot(p - cameraPosition, uGaze) : distance(p, cameraPosition); }
@@ -51,6 +52,11 @@ export const terrainVertex = /* glsl */ `
 out vec3 vWorld; out vec3 vNormal;
 void main(){ vWorld = position; vNormal = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
 `
+export const cableVertex = /* glsl */ `
+uniform float uSink;
+out vec3 vWorld;
+void main(){ vWorld = position - vec3(0, uSink, 0); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }
+`
 
 export const terrainFragment = /* glsl */ `${common}
 uniform sampler2D uNear, uFar;
@@ -85,19 +91,27 @@ void main(){
   vec2 edge = abs(vWorld.xz);
   float inside = smoothstep(uNearHalf - 100., uNearHalf - 700., max(edge.x, edge.y));
   vec3 mask = mix(texture(uFar, vWorld.xz / uFarHalf * .5 + .5).rgb, texture(uNear, vWorld.xz / uNearHalf * .5 + .5).rgb, inside);
+  if (uCity < 1. && inside > 0.) { // 见山：泳池、球场这些小块跟着楼群一起隐去，只留大的水面和林子
+    vec3 broad = textureLod(uNear, vWorld.xz / uNearHalf * .5 + .5, log2(float(textureSize(uNear, 0).x) / 260.)).rgb;
+    float gone = (1. - uCity) * inside;
+    mask.r *= mix(1., smoothstep(.12, .4, broad.r), gone);
+    mask.g = mix(mask.g, broad.g, gone);
+  }
   float water = smoothstep(.42, .58, mask.r + (fbm(vWorld.xz * .02) - .5) * .16);
 
   // 山：山脚赭石，山腰石绿，山头石青
   float h = vWorld.y, slope = 1. - n.y;
   float patchy = fbm(vWorld.xz * .0016);
   float rise = h + (patchy - .5) * 240.;
+  mask.b *= smoothstep(.15, .7, uCity);
   vec3 land = mix(uSilk, uOchre, .35 * patchy);
+  land = mix(land, mix(uOchre, uGreen, smoothstep(.35, .6, patchy)), (1. - uCity) * .4 * inside); // 没有了街巷，平地上长出草木
   land = mix(land, uGreen, smoothstep(70., 260., rise + slope * 260.) * .92);
   land = mix(land, uBlue, smoothstep(330., 620., rise + slope * 160.) * .95);
   land = mix(land, mix(uGreen, uBlue, smoothstep(.45, .7, patchy)), mask.g * .62);
   // 画不下的矮房子：远看是一片片屋顶，背光一侧压一道影子
-  float roof = roofs(mask.r) * inside;
-  float shaded = max(roofs(texture(uNear, (vWorld.xz + normalize(uSun.xz + 1e-4) * 6.) / uNearHalf * .5 + .5).r) * inside - roof, 0.);
+  float roof = roofs(mask.r) * inside * smoothstep(.45, .95, uCity);
+  float shaded = max(roofs(texture(uNear, (vWorld.xz + normalize(uSun.xz + 1e-4) * 6.) / uNearHalf * .5 + .5).r) * inside * smoothstep(.45, .95, uCity) - roof, 0.);
   // 皴：顺着坡面的干笔
   float along = fbm(vec2(dot(vWorld.xz, normalize(vec2(-n.z, n.x) + 1e-4)) * .035, h * .012));
   float strokes = smoothstep(.52, .7, along) * smoothstep(.04, .3, slope);
@@ -142,9 +156,10 @@ void main(){
 
 export const cityVertex = /* glsl */ `
 in vec4 info, face; // face：法线 + 楼的大小
+uniform float uSink; // 楼群沉下去多少米；船不动
 out vec3 vWorld; out vec3 vNormal; out vec4 vInfo; flat out float vKind; out float vSize;
-void main(){ vWorld = position; vNormal = face.xyz; vSize = face.w * 127. * projectionMatrix[1][1] * 450.; // 除以距离就是在 900 像素高的画面上占多少像素
-  vInfo = vec4(info.xyz, fract(info.w)); vKind = floor(info.w); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
+void main(){ vWorld = position; if (abs(info.w - 4.5) > .5) vWorld.y -= uSink; vNormal = face.xyz; vSize = face.w * 127. * projectionMatrix[1][1] * 450.; // 除以距离就是在 900 像素高的画面上占多少像素
+  vInfo = vec4(info.xyz, fract(info.w)); vKind = floor(info.w); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }
 `
 
 export const cityFragment = /* glsl */ `${common}
@@ -300,6 +315,7 @@ uniform vec3 uMoon;
 uniform vec2 uOrigin; // 长卷里当前画面左下角在整幅画上的像素位置
 uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
 uniform vec3 uDisc; // 长卷上的日月：位置（像素）和半径
+uniform float uDraw; // 落笔成画的进度，1 是画完了
 in vec2 vUv; in vec3 vRay; in vec3 vFrom;
 out vec4 outColor;
 
@@ -412,6 +428,12 @@ vec3 finish(vec3 color, vec2 px){
   return color;
 }
 
+/** 进度走到 from 与 to 之间时，次序为 order（0~1）的地方轮到了没有 */
+float turn(float from, float to, float order, float soft){
+  float t = (uDraw - from) / (to - from) * (1. + soft);
+  return smoothstep(order, order + soft, t);
+}
+
 void main(){
   vec3 ray = normalize(vRay);
   vec2 px = gl_FragCoord.xy / uScale + uOrigin;
@@ -442,6 +464,15 @@ void main(){
   sky = mix(sky, mix(uMist, uSkyTop, .35), veil * .75);
 
   if (uFlat > .5) sky = uMist;
+  // 落笔成画：washed 是上色的浓淡，rim 是颜料积在水迹边上的一圈
+  float washed = 1., rim = 0., blot = 0.;
+  if (uDraw < 1.) {
+    blot = clamp((fbm(px * .0045 + 7.) - .22) * 1.5 + (fbm(px * .03) - .5) * .22, 0., 1.) * .75 + (1. - vUv.x) * .25;
+    float first = turn(.42, .78, blot, .05), second = turn(.6, .95, blot, .12);
+    washed = first * .42 + second * .58;
+    rim = first * (1. - turn(.45, .81, blot, .1)) * .5;
+    sky = mix(uMist, sky, turn(.62, 1., blot, .3));
+  }
   if (info.a > 58000.) { color = sky; haze = 1.; }
   else {
     vec3 world = vFrom + ray * info.a;
@@ -466,17 +497,29 @@ void main(){
     float bristle = noise(px * vec2(.35, .09)) * .6 + noise(px * .7) * .4;
     ink *= mix(1., smoothstep(.22, .62, bristle), uDry);
     vec3 pen = mix(uInk, uGold * .8, uNight * .75 * step(.001, info.b));
+    if (uDraw < 1.) {
+      // 先勾山形，再勾楼；都从右往左画过去，每栋楼有先有后
+      float across = (1. - vUv.x) * .7 + noise(px * .012) * .3;
+      float solid = step(.001, info.b);
+      float drawn = mix(turn(0., .34, across, .07), turn(.14, .56, across * .65 + hash(vec2(floor(info.b * 800.), 3.)) * .35, .05), solid);
+      // 楼层线、屋瓦、皴笔原本画在颜色里，挑出来当墨线
+      vec3 near = vec3(0);
+      for (int i = 0; i < 4; i++) near += texture(uColor, vUv + (i < 2 ? vec2(float(i) * 2. - 1., 0) : vec2(0, float(i) * 2. - 5.)) * uPixel * 1.6).rgb * .25;
+      float fine = clamp(abs(dot(near - color, vec3(.333))) * 5. - .05, 0., .55);
+      ink = max(ink, fine * (1. - washed)) * drawn;
+      color = mix(uMist, color, washed) * (1. - rim * .22);
+    }
     color = mix(color, pen, ink * .85);
     float mist = mistAt(world, info.a);
     color = mix(color, uMist, mist);
-    haze = mist;
+    haze = max(mist, 1. - washed);
   }
   if (uFlat > .5) { // 天头上的一轮日月，被山和近处的楼挡住
     float disc = smoothstep(uDisc.z + 1., uDisc.z - 1., distance(px, uDisc.xy));
     color = mix(color, mix(uSunColor, mix(uGold, vec3(1), .5), uNight), disc * smoothstep(.5, .9, haze) * .9 * (1. - veil));
   }
 
-  color = weather(color, px);
+  color = uDraw < 1. ? mix(color, weather(color, px), smoothstep(.85, 1., uDraw)) : weather(color, px);
   color = finish(color, px);
 
   // 绢：经纬纹理和岁月的斑驳
