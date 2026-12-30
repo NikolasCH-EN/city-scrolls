@@ -9,6 +9,7 @@ import InfoPanel from './components/InfoPanel'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import ScrollView from './components/ScrollView'
+import Volume from './components/Volume'
 import { CITIES, sealOf, type City } from './data/cities'
 import { useAsync } from './hooks/useAsync'
 import { useMinute } from './hooks/useMinute'
@@ -231,6 +232,7 @@ export default function App() {
             sheet={sheet}
             silent={bare !== null && bare > 0.6}
             onListen={setListening}
+            sounding={sounding}
             pairing={pair !== null}
             waiting={pair !== null && !pair.failed && (!pair.stage || (sky === 'live' && pairWeatherLoading))}
             onPair={() => (pair ? separate() : setChoosing((on) => !on))}
@@ -316,6 +318,7 @@ export default function App() {
           >
             {t.sound}
           </button>
+          {sounding && <Volume className="mx-2 h-7 w-24 self-center max-md:mx-1 max-md:w-16" />}
           <button className="chip disabled:opacity-45" disabled={!drawable} onClick={() => setPanel('poster')}>
             {t.frame}
           </button>
@@ -423,6 +426,12 @@ export default function App() {
                 }}
               />
               {t.landShown}
+            </label>
+          )}
+          {unrolled && (sounding || listening) && (
+            <label className="panel flex w-full max-w-xs items-center gap-3 px-4 py-1.5 md:hidden">
+              {t.volume}
+              <Volume className="h-7 flex-1" />
             </label>
           )}
           <Controls

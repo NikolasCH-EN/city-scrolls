@@ -35,7 +35,7 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 - **See the land underneath.** Slide the buildings away until only hills and rivers are left, then bring them back.
 - **Unroll a handscroll.** Drag from right to left through a continuous painting of the city, with a title panel at the start and a dated colophon at the end, or let it unroll by itself.
 - **Join two cities.** Put your hometown and the place you live now in one scroll, with hills and mist between them. The colophon gives the distance and the local time in each.
-- **Hear the skyline.** As the scroll unrolls, tall buildings pluck the strings of a guqin, a Chinese zither. Taller towers sound higher, so every city has its own tune. You can also turn on rain, river and wind.
+- **Hear the skyline.** As the scroll unrolls, tall buildings pluck the strings of a guqin, a Chinese zither. Taller towers sound higher, so every city has its own tune. You can also turn on rain, river and wind, and set the volume.
 - **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image. The whole handscroll can be saved too.
 - **Let it drift.** Orbit slowly, or tour a new city every 40 seconds.
 - **Read it in English or Chinese.** The English version keeps the vertical Chinese title and seals.

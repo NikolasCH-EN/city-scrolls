@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { useText } from '../i18n'
+import Volume from './Volume'
 import type { PosterData } from '../poster/data'
 import { drawHead, drawTail, makeHandscroll } from '../poster/handscroll'
 import { loadFonts } from '../poster/templates'
@@ -19,6 +20,7 @@ interface Props {
   sheet: RefObject<HTMLDivElement | null> // 画心和绫裱，展开时逐渐露出
   silent: boolean // 楼群隐去以后没有琴声
   onListen: (on: boolean) => void
+  sounding: boolean // 环境声开着
   pairing: boolean // 已经选了另一座城
   waiting: boolean // 另一座城还没备好，先不能存图
   onPair: () => void
@@ -26,7 +28,7 @@ interface Props {
 }
 
 /** 横向长卷：画面由 stage 实时渲染，这里管引首、拖尾、拖动和导出 */
-export default function ScrollView({ stage, partner, data, sheet, silent, onListen, pairing, waiting, onPair, onClose }: Props) {
+export default function ScrollView({ stage, partner, data, sheet, silent, onListen, sounding, pairing, waiting, onPair, onClose }: Props) {
   const { t } = useText()
   const desk = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLCanvasElement>(null)
@@ -314,6 +316,7 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
         <button className="chip disabled:opacity-45" aria-pressed={listening} disabled={silent} title={silent ? t.listenSilent : t.listenHint} onClick={() => listen(!listening)}>
           {t.listen}
         </button>
+        {(listening || sounding) && <Volume className="mx-2 w-24 max-md:hidden" />}
         <button className="chip disabled:opacity-45" aria-pressed={pairing} disabled={saving === 'busy'} title={t.pairHint} onMouseDown={(e) => e.preventDefault()} onClick={onPair}>
           {t.pair}
         </button>
