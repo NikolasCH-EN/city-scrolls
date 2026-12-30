@@ -31,16 +31,38 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 
 - **Visit real cities.** 18 cities have hand-picked viewpoints, one landmark each in cinnabar red, and a seal bearing the city's nickname. You can search for any other city too.
 - **See them as they are now.** The sun and moon are placed by latitude, longitude and local time, and the weather is live. Or choose your own: dawn, noon, dusk or night; clear, rain, snow or fog.
+- **Watch it being painted.** Ink outlines come first, then washes of colour, then the inscription and the seal. Skip ahead whenever you like.
+- **See the land underneath.** Slide the buildings away until only hills and rivers are left, then bring them back.
 - **Unroll a handscroll.** Drag from right to left through a continuous painting of the city, with a title panel at the start and a dated colophon at the end, or let it unroll by itself.
+- **Join two cities.** Put your hometown and the place you live now in one scroll, with hills and mist between them. The colophon gives the distance and the local time in each.
+- **Hear the skyline.** As the scroll unrolls, tall buildings pluck the strings of a guqin, a Chinese zither. Taller towers sound higher, so every city has its own tune. You can also turn on rain, river and wind.
 - **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image. The whole handscroll can be saved too.
 - **Let it drift.** Orbit slowly, or tour a new city every 40 seconds.
 - **Read it in English or Chinese.** The English version keeps the vertical Chinese title and seals.
 - **Use a phone.** Resolution drops automatically when a device struggles, to keep motion smooth.
 
+## Painted stroke by stroke
+
+<div align="center">
+<img src="docs/images/painting.jpg" alt="Chongqing at four moments: first ink lines, finished outlines, first washes, full colour" width="100%">
+</div>
+
+## With and without the city
+
+<div align="center">
+<img src="docs/images/land.jpg" alt="Hong Kong with its buildings, and the same view with only hills and harbour" width="100%">
+</div>
+
 ## The long scroll
 
 <div align="center">
 <img src="docs/images/handscroll.jpg" alt="Hong Kong as one long handscroll, from the title panel on the right to the colophon on the left" width="100%">
+</div>
+
+Two cities can share one scroll. Here, Chongqing on the right and London on the left:
+
+<div align="center">
+<img src="docs/images/pair.jpg" alt="Chongqing and London joined in one handscroll by layered hills" width="100%">
 </div>
 
 ## Framed
@@ -60,11 +82,7 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 - [x] **First release**: five styles, 18 cities plus search, weather and time of day, three poster formats, English and Chinese
 - [x] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
 - [x] **The long scroll**: unroll the city sideways as one continuous painting, and save it whole
-- [ ] **Showpieces**
-  - Watch a city being painted stroke by stroke
-  - Fade the buildings away to reveal the land
-  - Hear the skyline played on a guqin
-  - Join two cities in one scroll
+- [x] **Showpieces**: cities painted stroke by stroke, the land without its buildings, the skyline played on a guqin, rain and river sounds, two cities in one scroll
 - [ ] **Heaven and earth**: seasons and solar terms, boats, birds and chimney smoke, the Chinese constellations
 - [ ] **Step inside**: ride a crane, paint your own home, personal seals, wall-art mode
 - [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
