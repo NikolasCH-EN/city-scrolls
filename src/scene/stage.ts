@@ -8,6 +8,7 @@ import { FAR, NEAR } from './data'
 import { HALF, Handscroll, GAP, MELT, SPAN, TALL } from './handscroll'
 import { between, tintAt } from './look'
 import { Quality } from './quality'
+import { tuningOf, type Tuning } from '../sound/tuning'
 import * as shaders from './shaders'
 import { STYLES, type Style } from './styles'
 import { sunAt, toDate } from './sun'
@@ -120,6 +121,8 @@ export class Stage {
   private peak = 0 // 最高的楼有多高
   /** 听城用：每栋楼的位置和高度，格式见 score.ts */
   towers = new Float32Array()
+  /** 听城用：琴怎么调弦 */
+  tuning: Tuning = 'zheng'
   /** 市中心一带水面占多少，0~1 */
   wet = 0
   /** 横向长卷；不为空时用它的镜头 */
@@ -306,6 +309,7 @@ export class Stage {
   setScene({ city, style, hour, atmosphere }: Scene) {
     const { uniforms: u } = this
     this.look = city.look
+    this.tuning = tuningOf(city)
     const { azimuth, altitude } = sunAt(city, hour)
     const tint = tintAt(style, altitude, azimuth < 180)
     for (const [name, key] of Object.entries(PAINT)) u[name as keyof typeof PAINT].value.set(tint[key])

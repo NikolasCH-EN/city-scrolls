@@ -24,6 +24,7 @@ export class Handscroll {
   extra = 0 // 左边又接了多长的画
   speed = 0 // 米每秒
   playing = false
+  pace = 75 // 自动展卷每秒走多少米
   private readonly origin = new THREE.Vector3()
   private aspect = 1
 
@@ -87,7 +88,7 @@ export class Handscroll {
 
   /** 惯性和自动展卷；画面有没有在动 */
   tick(seconds: number): boolean {
-    const aim = this.playing ? -75 : 0
+    const aim = this.playing ? -this.pace : 0
     this.speed += (aim - this.speed) * (1 - Math.exp(-seconds * (this.playing ? 1.5 : 3.2)))
     if (!this.playing && Math.abs(this.speed) < 2) this.speed = 0
     if (this.speed) this.moveTo(this.at + this.speed * seconds)

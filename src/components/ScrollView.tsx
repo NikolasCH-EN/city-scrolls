@@ -6,11 +6,12 @@ import { drawHead, drawTail, makeHandscroll } from '../poster/handscroll'
 import { loadFonts } from '../poster/templates'
 import { HALF, HEAD, SPAN, TAIL, TALL, type Handscroll } from '../scene/handscroll'
 import type { Stage } from '../scene/stage'
-import { pluck } from '../sound/guqin'
+import { play, prepare } from '../sound/guqin'
 import { compose, type Note } from '../sound/score'
 import { openStudio, type Studio } from '../sound/studio'
 
 const OPENING = 2600
+const [STROLL, LISTEN, HURRY] = [75, 52, 150] // 自动展卷每秒多少米；听琴时走慢些，前面一大段没有音符就快步走过
 const LATENCY = 0.05 // 琴声统一晚这么多秒，用来补齐每帧之间的误差，节拍才稳
 
 interface Props {
@@ -94,12 +95,15 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
         m.last = now
         const when = now + Math.max(0, LATENCY - early)
         const strength = note.strength * (scroll.playing ? 1 : 0.75)
-        pluck(m.studio, note.midi, strength, when, note.grand)
-        if (note.grand) pluck(m.studio, note.midi - (note.midi >= 60 ? 24 : 12), strength * 0.9, when)
+        play(m.studio, note, strength, when)
         m.ringing.push({ note, start: performance.now() })
       }
     }
     m.head = head
+    if (m.studio) {
+      const next = m.notes.find((note) => note.at < head)
+      scroll.pace = !next || head - next.at > 200 ? HURRY : LISTEN
+    }
     drawStrings()
   }
 
@@ -148,8 +152,9 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
   }
   /** 谱子；两座城接在一起时，曲子也接着弹 */
   function score() {
-    const read = (home: Stage, shift: number) => (home.scroll ? compose(home.towers, home.scroll).map((note) => ({ ...note, at: note.at - shift, home })) : [])
+    const read = (home: Stage, shift: number) => (home.scroll ? compose(home.towers, home.scroll, home.tuning).map((note) => ({ ...note, at: note.at - shift, home })) : [])
     music.current.notes = [...read(stage, 0), ...(partner ? read(partner, SPAN) : [])]
+    if (music.current.studio) prepare(music.current.studio, music.current.notes)
   }
   useEffect(() => {
     if (listening) score()
@@ -159,6 +164,7 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
     const { scroll } = stage
     if (!scroll) return
     m.studio = on ? openStudio() : null
+    if (!on) scroll.pace = STROLL
     if (on) {
       score()
       start(scroll)
@@ -313,7 +319,7 @@ export default function ScrollView({ stage, partner, data, sheet, silent, onList
         >
           {t.unrollSlowly}
         </button>
-        <button className="chip disabled:opacity-45" aria-pressed={listening} disabled={silent} title={silent ? t.listenSilent : t.listenHint} onClick={() => listen(!listening)}>
+        <button className="chip disabled:opacity-45" aria-pressed={listening} disabled={silent} title={silent ? t.listenSilent : `${t.listenHint}${t.tunings[stage.tuning]}`} onClick={() => listen(!listening)}>
           {t.listen}
         </button>
         {(listening || sounding) && <Volume className="mx-2 w-24 max-md:hidden" />}

@@ -10,6 +10,7 @@
 - Join two cities in one handscroll, with the distance between them and the local time in each
 - Listen to a skyline: as the scroll unrolls, tall buildings pluck guqin strings, higher for taller towers
 - Optional sounds of rain, river and wind that follow the weather. Off by default
+- The guqin now plays like a guqin: deep open strings, bell-like harmonics and sliding stopped notes, with a sweep across the strings at landmarks and five traditional tunings shared among the cities
 - A volume slider for the music and sounds, with a quieter default. Your setting is remembered
 - Fixed spikes in the terrain of central Hong Kong, where building heights had leaked into the elevation data
 - A performance check, under About or by adding `#check` to the address
@@ -22,6 +23,7 @@
 - 双城合璧：两座城连成一卷，落款写相距多远、各自的时刻
 - 听城：长卷展开时，高楼依次拨响琴弦，楼越高音越高
 - 环境声：雨声、江水和风声随天气变化，默认关闭
+- 琴声更像古琴：低沉的散音、清亮的泛音、带滑音和吟猱的按音，遇到地标先滚拂再双弦齐响；各城用五种传统调弦
 - 音量滑杆：琴声和环境声一起调，默认音量调小，会记住你的设置
 - 修好香港中环地形的尖刺（高程数据混进了楼高）
 - 性能检测页：在“资料”底部打开，或在网址末尾加 `#check`
