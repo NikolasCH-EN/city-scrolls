@@ -105,6 +105,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
   // 有的城市有几十万栋房子，画不下也看不清：按大小和远近取舍，越远越疏
   all.sort((a, b) => b.score - a.score)
   let drawn = 0
+  const towers: number[] = [] // 听城用，每栋楼的数据顺序见 score.ts
   for (const b of all) {
     if (mesher.count > budget) break
     drawn++
@@ -117,6 +118,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
     const base = lifted ? ground(b.x, b.z) : lowest + (Math.max(...feet) - lowest) * 0.6
     const box = boundingBox(outer)
     const fill = area / box.area
+    if (height > 12) towers.push(b.x, b.z, base + height, height, seed > 0.96 && !b.palace ? 1 : 0)
     mesher.size = seed > 0.96 ? 127 : Math.min(127, height + box.short * 0.3, box.short * 1.2)
     const pitched = b.palace
       ? fill > 0.6 && box.short > 5
@@ -133,7 +135,12 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
   // 桥：水面越开阔桥面越高，两端自然接到地面；长桥加桥塔和拉索
   const cables: number[] = []
   const deckAt = (x: number, z: number) => Math.max(ground(x, z) + 5, 6 + 52 * openness(x, z) ** 1.5)
-  for (const l of landmarks) l.build({ mesher, ground, deck: deckAt, cables })
+  for (const l of landmarks) {
+    const from = mesher.count
+    l.build({ mesher, ground, deck: deckAt, cables })
+    const top = mesher.highest(from)
+    if (top) towers.push(top[0], top[2], top[1], Math.max(1, top[1] - ground(top[0], top[2])), 1)
+  }
   const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
   for (const visit of nearTiles) {
     visit('transportation', ([line], p) => {
@@ -202,6 +209,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
   return {
     ...mesher.finish(),
     cables: new Float32Array(cables),
+    towers: new Float32Array(towers),
     rest: all.slice(drawn).map((b) => b.rings[0]),
     stats: { count: all.length, drawn, estimated: all.length ? estimated / all.length : 0, tallest },
   }

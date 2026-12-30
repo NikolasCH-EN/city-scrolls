@@ -303,6 +303,9 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
       heights.push(height)
       if (cover(x, z).water > 0.9) levels.push(height)
     }
+  // 中心一带有多少水面，环境声用
+  let wet = 0
+  for (let x = -2000; x <= 2000; x += 100) for (let z = -2000; z <= 2000; z += 100) wet += cover(x, z).water / 41 ** 2
   const at = (list: number[], share: number) => list.sort((a, b) => a - b)[Math.floor(list.length * share)]
   const low = at(heights, 0.05)
   const water = at(levels, 0.5) ?? Infinity
@@ -336,7 +339,7 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
     return (land * (1 - water) + poolLevel(x, z) * 2 * water) * RELIEF
   }
 
-  return { project, ground, cover, openness, farMask, nearMask, nearTiles }
+  return { project, ground, cover, openness, wet, farMask, nearMask, nearTiles }
 }
 
 /** 画不下的矮房子，只在地面图上染出屋顶的形状。存在红色通道的低段（水面是满值），不影响水和路 */

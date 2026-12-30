@@ -13,12 +13,14 @@ async function make({ city, modest }: Request) {
   const data = await loadCity(city.center, modest ? 2048 : 4096)
   const height = buildTerrain(data, modest ? 380 : 560)
   const at = heightAt(height)
-  const { stats, rest, ...buildings } = buildCity(data, city, at, modest ? 500_000 : 1_500_000)
+  const { stats, rest, towers, ...buildings } = buildCity(data, city, at, modest ? 500_000 : 1_500_000)
   paintRoofs(data.nearMask, rest)
   return {
     height,
     buildings,
     stats,
+    towers,
+    wet: data.wet,
     peak: buildings.info.reduce((top, v, i) => ((i % 4 === 1 || i % 4 === 2) && v > top ? v : top), 0),
     trees: plantTrees(data, at, modest ? 7_000 : 18_000),
     nearMask: data.nearMask.transferToImageBitmap(),

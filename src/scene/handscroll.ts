@@ -66,6 +66,20 @@ export class Handscroll {
     camera.updateProjectionMatrix()
   }
 
+  /** 空间里的一点落在视口的哪里，左上角是 (0, 0)，右下角是 (1, 1) */
+  locate([x, y, z]: [x: number, y: number, z: number]): [u: number, v: number] {
+    this.camera.updateMatrixWorld()
+    const p = new THREE.Vector3(x, y, z).project(this.camera)
+    return [(p.x + 1) / 2, (1 - p.y) / 2]
+  }
+
+  /** 这个高度和远近的东西画出来看得见，没有落在画外，也没有隐进天头的云里 */
+  shows(x: number, y: number, z: number): boolean {
+    const p = new THREE.Vector3(x, y, z).sub(this.origin)
+    const up = p.dot(new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion)) / TALL + CENTRE
+    return up > 0.03 && up < 0.94 && p.dot(this.gaze) - y * 3.4 < 7000
+  }
+
   /** 惯性和自动展卷；画面有没有在动 */
   tick(seconds: number): boolean {
     const aim = this.playing ? -75 : 0

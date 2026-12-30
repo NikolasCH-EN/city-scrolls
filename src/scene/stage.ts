@@ -114,6 +114,10 @@ export class Stage {
   private spinning = false
   private bare = { now: 0, to: 0, pace: 1 } // 见山：楼群隐去了多少
   private peak = 0 // 最高的楼有多高
+  /** 听城用：每栋楼的位置和高度，格式见 score.ts */
+  towers = new Float32Array()
+  /** 市中心一带水面占多少，0~1 */
+  wet = 0
   /** 横向长卷；不为空时用它的镜头 */
   scroll: Handscroll | null = null
   /** 长卷每画一帧之前调用，界面上的引首和拖尾跟着移动 */
@@ -240,8 +244,9 @@ export class Stage {
     }
   }
 
-  private install({ height, buildings, trees, nearMask, farMask, peak }: Model) {
+  private install({ height, buildings, trees, nearMask, farMask, peak, towers, wet }: Model) {
     this.clear()
+    Object.assign(this, { towers, wet })
     this.peak = peak
     this.bare = { now: 0, to: 0, pace: 1 }
     this.sink()

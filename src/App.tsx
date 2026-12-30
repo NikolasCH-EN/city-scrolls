@@ -19,6 +19,8 @@ import { Stage } from './scene/stage'
 import { STYLES, type Style } from './scene/styles'
 import { chineseHour, formatHour, localHour } from './scene/sun'
 import { momentsOf, viewAt, type Moment } from './scene/views'
+import { Ambience, sceneryOf } from './sound/ambience'
+import { openStudio } from './sound/studio'
 
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
@@ -43,6 +45,9 @@ export default function App() {
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
   const [brush, setBrush] = useState<'drawing' | 'signing' | null>(null) // 落笔成画：先作画，再题款盖印
   const [bare, setBare] = useState<number | null>(null) // 见山：楼群隐去多少，null 表示没有打开
+  const [sounding, setSounding] = useState(false) // 环境声
+  const [listening, setListening] = useState(false) // 正在听城
+  const ambience = useRef<Ambience>(null)
   const container = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLButtonElement>(null)
@@ -120,6 +125,13 @@ export default function App() {
 
   useEffect(() => show(CITIES[0]), [stage])
 
+  useEffect(() => {
+    if (ambience.current) ambience.current.volume = sounding ? (listening ? 0.4 : 1) : 0
+  }, [sounding, listening])
+  useEffect(() => {
+    if (atmosphere && stage) ambience.current?.set(sceneryOf(atmosphere, stage.wet, sky === 'live' && w ? w.wind : null))
+  }, [sounding, atmosphere, stage, stats, sky, w])
+
   const moving = (turning || touring) && panel !== 'poster'
   useEffect(() => {
     if (stage) stage.turning = moving
@@ -168,7 +180,7 @@ export default function App() {
           {unrolled && <div aria-hidden className="mount" style={{ backgroundColor: style.mount }} />}
           <div ref={container} role="img" aria-label={t.painting(place)} className={unrolled ? 'picture' : 'absolute inset-0'} />
         </div>
-        {unrolled && stage && <ScrollView stage={stage} data={poster()} sheet={sheet} onClose={() => setUnrolled(false)} />}
+        {unrolled && stage && <ScrollView stage={stage} data={poster()} sheet={sheet} silent={bare !== null && bare > 0.6} onListen={setListening} onClose={() => setUnrolled(false)} />}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
@@ -230,6 +242,17 @@ export default function App() {
             }}
           >
             {t.handscroll}
+          </button>
+          <button
+            className="chip"
+            aria-pressed={sounding}
+            title={t.soundHint}
+            onClick={() => {
+              ambience.current ??= new Ambience(openStudio())
+              setSounding((on) => !on)
+            }}
+          >
+            {t.sound}
           </button>
           <button className="chip disabled:opacity-45" disabled={!drawable} onClick={() => setPanel('poster')}>
             {t.frame}

@@ -130,6 +130,13 @@ export class Mesher {
     }
   }
 
+  /** 从第 from 个顶点起，最高的一点 */
+  highest(from: number): [x: number, y: number, z: number] | null {
+    let best = -1
+    for (let i = from; i < this.count; i++) if (best < 0 || this.position[i * 3 + 1] > this.position[best * 3 + 1]) best = i
+    return best < 0 ? null : [this.position[best * 3], this.position[best * 3 + 1], this.position[best * 3 + 2]]
+  }
+
   finish() {
     return {
       position: this.position.slice(0, this.count * 3),
