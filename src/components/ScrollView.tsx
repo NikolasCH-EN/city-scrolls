@@ -3,7 +3,7 @@ import { useText } from '../i18n'
 import type { PosterData } from '../poster/data'
 import { drawHead, drawTail, makeHandscroll } from '../poster/handscroll'
 import { loadFonts } from '../poster/templates'
-import { HALF, HEAD, TAIL, TALL, type Handscroll } from '../scene/handscroll'
+import { HALF, HEAD, SPAN, TAIL, TALL, type Handscroll } from '../scene/handscroll'
 import type { Stage } from '../scene/stage'
 import { pluck } from '../sound/guqin'
 import { compose, type Note } from '../sound/score'
@@ -14,15 +14,18 @@ const LATENCY = 0.05 // 琴声统一晚这么多秒，用来补齐每帧之间�
 
 interface Props {
   stage: Stage
+  partner: Stage | null // 双城合璧的另一座城
   data: PosterData
   sheet: RefObject<HTMLDivElement | null> // 画心和绫裱，展开时逐渐露出
   silent: boolean // 楼群隐去以后没有琴声
   onListen: (on: boolean) => void
+  pairing: boolean // 已经选了另一座城
+  onPair: () => void
   onClose: () => void
 }
 
 /** 横向长卷：画面由 stage 实时渲染，这里管引首、拖尾、拖动和导出 */
-export default function ScrollView({ stage, data, sheet, silent, onListen, onClose }: Props) {
+export default function ScrollView({ stage, partner, data, sheet, silent, onListen, pairing, onPair, onClose }: Props) {
   const { t } = useText()
   const desk = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLCanvasElement>(null)
@@ -32,7 +35,7 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
   const drag = useRef<{ x: number; time: number; speed: number } | null>(null)
   const strings = useRef<HTMLCanvasElement>(null)
   // 听城：studio 不为空就是在弹；head 是上一帧弹到了哪里
-  const music = useRef({ studio: null as Studio | null, notes: [] as Note[], ringing: [] as { note: Note; start: number }[], head: 0, last: 0 })
+  const music = useRef({ studio: null as Studio | null, notes: [] as (Note & { home: Stage })[], ringing: [] as { note: Note & { home: Stage }; start: number }[], head: 0, last: 0 })
   const [listening, setListening] = useState(false)
   const [height, setHeight] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -56,7 +59,7 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
     const place = (scroll: Handscroll) => {
       const x = (m: number) => (m - scroll.at) * metre + desk.current!.clientWidth / 2
       head.current!.style.transform = `translateX(${x(HALF)}px)`
-      tail.current!.style.transform = `translateX(${x(-HALF - TAIL)}px)`
+      tail.current!.style.transform = `translateX(${x(-HALF - scroll.extra - TAIL)}px)`
       const [min, max] = scroll.range
       if (track.current && document.activeElement !== track.current) track.current.value = String(max > min ? (max - scroll.at) / (max - min) : 0)
       setPlaying(scroll.playing)
@@ -73,7 +76,8 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
   function strum(scroll: Handscroll) {
     const { current: m } = music
     const [min, max] = scroll.range
-    const pace = max >= HALF && min <= -HALF ? 1 : (HALF * 2) / Math.max(1, max - min) // 弹奏走得比画卷快多少
+    const end = -HALF - scroll.extra
+    const pace = max >= HALF && min <= end ? 1 : (HALF - end) / Math.max(1, max - min) // 弹奏走得比画卷快多少
     const head = pace === 1 ? scroll.at : HALF - (max - scroll.at) * pace
     const moved = m.head - head
     if (m.studio && moved && Math.abs(moved) < 400) {
@@ -93,11 +97,11 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
       }
     }
     m.head = head
-    drawStrings(scroll)
+    drawStrings()
   }
 
   /** 响着的弦：从天头垂到楼顶，颤几下淡去 */
-  function drawStrings(scroll: Handscroll) {
+  function drawStrings() {
     const { ringing } = music.current
     const canvas = strings.current
     if (!canvas || !ringing.length) return
@@ -111,7 +115,8 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
     const now = performance.now()
     music.current.ringing = ringing.filter(({ note, start }) => {
       const age = (now - start) / 1000
-      if (age > 2.2) return false
+      const { scroll } = note.home
+      if (age > 2.2 || !scroll) return false
       const [u, v] = scroll.locate(note.top)
       const [x, y] = [u * w, v * h]
       const swing = Math.sin(age * 58) * Math.exp(-age * 2.6) * (note.grand ? 9 : 6)
@@ -138,13 +143,21 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
     scroll.playing = true
     setPlaying(true)
   }
+  /** 谱子；两座城接在一起时，曲子也接着弹 */
+  function score() {
+    const read = (home: Stage, shift: number) => (home.scroll ? compose(home.towers, home.scroll).map((note) => ({ ...note, at: note.at - shift, home })) : [])
+    music.current.notes = [...read(stage, 0), ...(partner ? read(partner, SPAN) : [])]
+  }
+  useEffect(() => {
+    if (listening) score()
+  }, [partner])
   function listen(on: boolean) {
     const { current: m } = music
     const { scroll } = stage
     if (!scroll) return
     m.studio = on ? openStudio() : null
     if (on) {
-      m.notes = compose(stage.towers, scroll)
+      score()
       start(scroll)
     }
     setListening(on)
@@ -236,7 +249,7 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
     setSaving('busy')
     await new Promise((done) => setTimeout(done, 60)) // 先让按钮上的字换过来
     try {
-      const url = URL.createObjectURL(await makeHandscroll(stage, data, stage.modest ? 900 : 1500))
+      const url = URL.createObjectURL(await makeHandscroll(stage, partner, data, stage.modest ? 900 : 1500))
       const link = document.createElement('a')
       link.href = url
       link.download = `${data.place}-${t.handscroll}.jpg`
@@ -300,6 +313,9 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
         <button className="chip disabled:opacity-45" aria-pressed={listening} disabled={silent} title={silent ? t.listenSilent : t.listenHint} onClick={() => listen(!listening)}>
           {t.listen}
         </button>
+        <button className="chip" aria-pressed={pairing} title={t.pairHint} onClick={onPair}>
+          {t.pair}
+        </button>
         <button className="chip disabled:opacity-45" disabled={saving === 'busy'} onClick={save}>
           {saving === 'busy' ? t.framing : saving === 'failed' ? t.frameFailed : t.saveScroll}
         </button>
@@ -312,7 +328,7 @@ export default function ScrollView({ stage, data, sheet, silent, onListen, onClo
           step={0.001}
           defaultValue={0}
           aria-label={t.scrollPosition}
-          className="mx-2 w-48 min-w-0 shrink accent-accent max-md:w-24"
+          className="mx-2 w-48 min-w-0 shrink accent-accent max-md:hidden"
           onChange={(e) => {
             const { scroll } = stage
             if (!scroll) return

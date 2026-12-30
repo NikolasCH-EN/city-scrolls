@@ -70,7 +70,7 @@ export function seal(ctx: CanvasRenderingContext2D, text: string, x: number, y: 
   return y + h
 }
 
-export function fill(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number) {
+export function fill(ctx: CanvasRenderingContext2D, color: string | CanvasGradient, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color
   ctx.fillRect(x, y, w, h)
 }
@@ -221,8 +221,9 @@ export const TEMPLATES = [scroll, album, fan]
 
 /** 网页字体不会因为画布用到而自动下载，绘制前要先加载；加载失败就用系统字体 */
 export async function loadFonts(d: PosterData) {
-  const written = [d.when, d.coords, d.weather, d.style].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
-  await document.fonts.load(`600 100px ${FONT}`, [d.title, d.subtitle, ...d.seals, ...d.credits, ...written].join('')).catch(() => {})
+  if (d.pair) await loadFonts(d.pair.other)
+  const written = [d.when, d.coords, d.weather, d.style, d.pair?.apart].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
+  await document.fonts.load(`600 100px ${FONT}`, [d.title, d.place, d.subtitle, ...d.seals, ...d.credits, ...written].join('')).catch(() => {})
 }
 
 export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<Blob> {

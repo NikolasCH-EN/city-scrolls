@@ -118,7 +118,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
     const base = lifted ? ground(b.x, b.z) : lowest + (Math.max(...feet) - lowest) * 0.6
     const box = boundingBox(outer)
     const fill = area / box.area
-    if (height > 12) towers.push(b.x, b.z, base + height, height, seed > 0.96 && !b.palace ? 1 : 0)
+    if (height > 6) towers.push(b.x, b.z, base + height, height, seed > 0.96 && !b.palace ? 1 : 0)
     mesher.size = seed > 0.96 ? 127 : Math.min(127, height + box.short * 0.3, box.short * 1.2)
     const pitched = b.palace
       ? fill > 0.6 && box.short > 5

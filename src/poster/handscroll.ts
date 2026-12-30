@@ -1,4 +1,4 @@
-import { HALF, HEAD, TAIL, TALL } from '../scene/handscroll'
+import { HALF, HEAD, MELT, REACH, SPAN, TAIL, TALL } from '../scene/handscroll'
 import type { Stage } from '../scene/stage'
 import type { PosterData } from './data'
 import { brocade, DARK, fill, FONT, loadFonts, PAPER, seal, toBlob, write } from './templates'
@@ -40,6 +40,17 @@ export function drawHead(ctx: CanvasRenderingContext2D, d: PosterData, h: number
   paper(ctx, left, right - left, h)
   rod(ctx, right, h)
   ctx.fillStyle = DARK
+  if (d.pair) {
+    // 两座城名并排，右边先读
+    ;[d, d.pair.other].forEach((city, i) => {
+      ctx.fillStyle = DARK
+      const x = left + (right - left) * (0.76 - i * 0.44)
+      const end = write(ctx, city.title, x, h * (0.11 + i * 0.1), h * 0.145, h * 0.5)
+      if (city.subtitle) write(ctx, city.subtitle, x - h * 0.115, h * (0.13 + i * 0.1), h * 0.032, h * 0.6)
+      seal(ctx, city.seals[0], x, end + h * 0.03, h * 0.038, d.colors.onPaper)
+    })
+    return
+  }
   const x = left + (right - left) * 0.6
   const end = write(ctx, d.title, x, h * 0.11, h * 0.2, h * 0.56)
   if (d.subtitle) write(ctx, d.subtitle, x - h * 0.2, h * 0.13, h * 0.042, h * 0.7)
@@ -55,8 +66,11 @@ export function drawTail(ctx: CanvasRenderingContext2D, d: PosterData, h: number
   paper(ctx, left, right - left, h)
   silk(ctx, d, right, w - right, h)
   ctx.fillStyle = DARK
-  const notes = [d.when, d.coords, d.weather, d.style].filter((n) => n !== null)
-  notes.forEach((n, i) => write(ctx, n.vertical, right - h * (0.09 + i * 0.085), h * 0.1, h * 0.044, h * 0.68))
+  const dated = (city: PosterData, place: string) => `${city.english ? `${place}, ` : `${city.title} `}${city.when.vertical}`
+  const notes = d.pair
+    ? [dated(d, d.pair.own), dated(d.pair.other, d.pair.other.place), d.pair.apart.vertical, d.style.vertical]
+    : [d.when, d.coords, d.weather, d.style].filter((n) => n !== null).map((n) => n.vertical)
+  notes.forEach((n, i) => write(ctx, n, right - h * (0.09 + i * 0.085), h * 0.1, h * 0.044, h * 0.68))
   seal(ctx, d.seals[1], right - h * (0.09 + notes.length * 0.085), h * 0.1, h * 0.036, d.colors.onPaper)
   // 署名是数据的使用条件，不能省
   ctx.fillStyle = '#6a5f52'
@@ -67,9 +81,27 @@ export function drawTail(ctx: CanvasRenderingContext2D, d: PosterData, h: number
 }
 
 /** 整卷画成一张超宽图 */
-export async function makeHandscroll(stage: Stage, d: PosterData, h: number): Promise<Blob> {
+export async function makeHandscroll(stage: Stage, partner: Stage | null, d: PosterData, h: number): Promise<Blob> {
   await loadFonts(d)
-  const picture = stage.captureScroll(h)
+  const metre = h / TALL
+  const right = stage.captureScroll(h, partner ? -REACH : -HALF)
+  const picture = partner ? document.createElement('canvas') : right
+  if (partner) {
+    // 左边那座城的右端渐渐化开，叠在右边那座城上
+    const left = partner.captureScroll(h, -HALF, REACH)
+    const c = left.getContext('2d')!
+    const fade = c.createLinearGradient(left.width - MELT * 2 * metre, 0, left.width, 0)
+    fade.addColorStop(0, '#000')
+    fade.addColorStop(1, 'transparent')
+    c.globalCompositeOperation = 'destination-in'
+    fill(c, fade, 0, 0, left.width, h)
+    picture.width = Math.round((HALF * 2 + SPAN) * metre)
+    picture.height = h
+    const joined = picture.getContext('2d')
+    if (!joined) throw new Error('图片过大，浏览器无法导出')
+    joined.drawImage(right, picture.width - right.width, 0)
+    joined.drawImage(left, 0, 0)
+  }
   const [head, tail, band] = [(h * HEAD) / TALL, (h * TAIL) / TALL, h * 0.06]
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(tail + picture.width + head)
@@ -81,7 +113,7 @@ export async function makeHandscroll(stage: Stage, d: PosterData, h: number): Pr
   ctx.translate(0, band)
   drawTail(ctx, d, h)
   ctx.drawImage(picture, tail, 0)
-  ctx.translate(tail + (h * HALF * 2) / TALL, 0)
+  ctx.translate(tail + picture.width, 0)
   drawHead(ctx, d, h)
   return toBlob(canvas, 'image/jpeg') // 绢纹细碎，存 PNG 会有近三十兆
 }

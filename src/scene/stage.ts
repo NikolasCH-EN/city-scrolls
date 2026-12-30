@@ -5,7 +5,7 @@ import type { Atmosphere } from '../api/weather'
 import type { City } from '../data/cities'
 import type { Ground } from './data'
 import { FAR, NEAR } from './data'
-import { HALF, Handscroll, TALL } from './handscroll'
+import { HALF, Handscroll, GAP, MELT, SPAN, TALL } from './handscroll'
 import { between, tintAt } from './look'
 import { Quality } from './quality'
 import * as shaders from './shaders'
@@ -35,8 +35,10 @@ const direction = (azimuth: number, altitude: number) => {
   return new THREE.Vector3(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h))
 }
 
+/** 每次都一样的随机数：双城合璧时，两张画布上的远山要对得上 */
 function noiseTexture() {
-  const data = Uint8Array.from({ length: 256 * 256 }, () => Math.random() * 256)
+  let seed = 7
+  const data = Uint8Array.from({ length: 256 * 256 }, () => (seed = (seed * 48271) % 2147483647) >> 16)
   const texture = new THREE.DataTexture(data, 256, 256, THREE.RedFormat)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.minFilter = texture.magFilter = THREE.LinearFilter
@@ -58,7 +60,7 @@ const makeUniforms = () => ({
   uNearHalf: { value: NEAR }, uFarHalf: { value: FAR },
   uColor: { value: null as THREE.Texture | null }, uInfo: { value: null as THREE.Texture | null },
   uFlat: { value: 0 }, uGaze: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3() }, uEnd: { value: HALF },
-  uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() },
+  uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() }, uMetre: { value: 1 }, uJoint: { value: new THREE.Vector2() },
   uDraw: { value: 1 }, uCity: { value: 1 }, uSink: { value: 0 },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
@@ -94,7 +96,8 @@ export class Stage {
   private readonly casters = new THREE.Scene()
   private readonly screen = new THREE.Scene()
   private readonly materials: Record<'terrain' | 'city' | 'tree' | 'cable', THREE.ShaderMaterial>
-  private readonly quality = new Quality()
+  private quality = new Quality()
+  private partner: Stage | null = null // 双城合璧时接在左边的另一座城
   private readonly observer: ResizeObserver
   private model = new THREE.Group()
   private shadows = new THREE.Group()
@@ -125,7 +128,8 @@ export class Stage {
   /** 检测页用：转动时每画一帧报告一次与上一帧的间隔 */
   onFrame: ((delta: number) => void) | null = null
 
-  constructor(private readonly container: HTMLElement) {
+  /** led 为真时自己不动，由主卷带着画 */
+  constructor(private readonly container: HTMLElement, private readonly led = false) {
     const size = this.modest ? 2048 : 4096
     this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -292,7 +296,7 @@ export class Stage {
     this.shadowDirty = true
     if (!this.ready) {
       this.ready = true
-      this.renderer.setAnimationLoop(this.frame)
+      if (!this.led) this.renderer.setAnimationLoop(this.frame)
     }
   }
 
@@ -371,12 +375,47 @@ export class Stage {
     this.quality.reset()
   }
 
+  /** 双城合璧：在左边接上另一座城，null 表示拆开 */
+  join(partner: Stage | null) {
+    this.partner = partner
+    const middle = HALF + GAP / 2
+    this.uniforms.uJoint.value.set(-middle, partner ? 1 : 0)
+    if (partner) {
+      partner.uniforms.uJoint.value.set(middle, 1)
+      partner.quality = this.quality
+      partner.resize()
+    }
+    if (!this.scroll) return
+    this.scroll.extra = partner ? SPAN : 0
+    this.scroll.moveTo(this.scroll.at)
+    this.wake()
+  }
+
+  /** 跟着主卷画一帧。返回接缝左右两边在画面上的位置，0 是最左，1 是最右 */
+  private accompany(lead: Handscroll, delta: number, now: number): [from: number, to: number] {
+    const { scroll, container } = this
+    const at = (metres: number) => (metres - lead.at) / lead.visible + 0.5
+    const [from, to] = [at(-HALF - GAP / 2 - MELT), at(-HALF - GAP / 2 + MELT)]
+    if (!scroll) return [from, to]
+    const shown = to > 0
+    container.style.visibility = shown ? 'visible' : 'hidden'
+    if (!shown) return [from, to]
+    container.style.maskImage = `linear-gradient(90deg, #000 ${from * 100}%, transparent ${to * 100}%)`
+    scroll.at = lead.at + SPAN
+    scroll.frame(scroll.at - lead.visible / 2, scroll.at + lead.visible / 2)
+    this.uniforms.uOrigin.value.x = Math.round((scroll.at - lead.visible / 2 + HALF) * (container.clientHeight / TALL))
+    this.evolve(delta)
+    this.uniforms.uTime.value = now / 1000
+    this.render()
+    return [from, to]
+  }
+
   /** 把长卷的画心画成一张图，分段渲染后拼起来 */
-  captureScroll(height: number): HTMLCanvasElement {
+  captureScroll(height: number, left = -HALF, right = HALF): HTMLCanvasElement {
     const { scroll } = this
     if (!scroll) throw new Error('长卷没有展开')
     const metre = height / TALL
-    const width = Math.round(HALF * 2 * metre)
+    const width = Math.round((right - left) * metre)
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -386,8 +425,8 @@ export class Stage {
     this.renderer.setSize(TILE + EDGE * 2, height, false)
     this.frameTo(TILE + EDGE * 2, height, 900)
     for (let x = 0; x < width; x += TILE) {
-      scroll.frame((x - EDGE) / metre - HALF, (x + TILE + EDGE) / metre - HALF)
-      this.uniforms.uOrigin.value.set((x - EDGE) / this.uniforms.uScale.value, 0)
+      scroll.frame((x - EDGE) / metre + left, (x + TILE + EDGE) / metre + left)
+      this.uniforms.uOrigin.value.set((x - EDGE + (left + HALF) * metre) / this.uniforms.uScale.value, 0)
       this.render()
       ctx.drawImage(this.renderer.domElement, EDGE, 0, TILE, height, x, 0, TILE, height)
     }
@@ -506,6 +545,7 @@ export class Stage {
     this.uniforms.uScale.value = scale
     this.uniforms.uPixel.value.set(1 / width, 1 / height).multiplyScalar(Math.max(1, scale * 0.85))
     this.camera.aspect = width / height
+    this.uniforms.uMetre.value = height / scale / TALL
     if (this.scroll) {
       // 日月画在离左端两成多的地方
       const perMetre = height / scale / TALL
@@ -554,26 +594,26 @@ export class Stage {
     const moving = painting || bare.now !== bare.to || (scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil)
     if (!moving && delta < IDLE_INTERVAL) return
     this.last = now
-    if (moving && this.quality.tick(delta)) this.resize()
+    if (moving && this.quality.tick(delta)) {
+      this.resize()
+      this.partner?.resize()
+    }
     if (moving) this.onFrame?.(delta)
     else this.quality.reset()
     if (painting) {
       uDraw.value = Math.min(1, uDraw.value + (Math.min(delta, 100) / PAINTING) * this.haste)
       if (uDraw.value === 1) this.onPainted()
     }
-    if (bare.now !== bare.to) {
-      const step = Math.min(delta, 100) * bare.pace
-      bare.now += Math.min(step, Math.max(-step, bare.to - bare.now))
-      this.sink()
-    }
+    this.evolve(delta)
 
     if (scroll) {
       scroll.tick(Math.min(delta, 100) / 1000)
       this.uniforms.uOrigin.value.x = Math.round((scroll.at - scroll.visible / 2 + HALF) * (this.container.clientHeight / TALL))
+      const [covered] = this.partner?.accompany(scroll, delta, now) ?? [0]
       this.onScroll?.(scroll)
-      this.approach(1 - Math.exp(-delta / 700))
       this.uniforms.uTime.value = now / 1000
-      return this.render()
+      if (covered < 1) this.render() // 画面全是另一座城时不用画
+      return
     }
     if (this.flight) {
       const { from, to, start } = this.flight
@@ -596,9 +636,18 @@ export class Stage {
       position.y = floor
       this.camera.lookAt(this.controls.target)
     }
-    this.approach(1 - Math.exp(-delta / 700))
     this.uniforms.uTime.value = now / 1000
     this.render()
+  }
+
+  /** 天气和见山慢慢变过去 */
+  private evolve(delta: number) {
+    const { bare } = this
+    this.approach(1 - Math.exp(-delta / 700))
+    if (bare.now === bare.to) return
+    const step = Math.min(delta, 100) * bare.pace
+    bare.now += Math.min(step, Math.max(-step, bare.to - bare.now))
+    this.sink()
   }
 
   /** 马上按满帧画一会儿，拖动长卷时用 */

@@ -314,6 +314,9 @@ uniform vec2 uPixel;
 uniform vec3 uMoon;
 uniform vec2 uOrigin; // 长卷里当前画面左下角在整幅画上的像素位置
 uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
+uniform float uMetre; // 长卷上一米是多少像素
+uniform vec2 uJoint; // 双城合璧的接缝在哪里（米），第二个数为 1 才有
+uniform vec3 uGreen, uBlue;
 uniform vec3 uDisc; // 长卷上的日月：位置（像素）和半径
 uniform float uDraw; // 落笔成画的进度，1 是画完了
 in vec2 vUv; in vec3 vRay; in vec3 vFrom;
@@ -331,6 +334,8 @@ float mistAt(vec3 p, float dist){
     // 长卷：天头和卷首卷尾留白，山头从云里露出来
     float top = smoothstep(5900., 8600., dist - p.y * 3.4 + (drift - .5) * 2000.);
     float ends = smoothstep(uEnd - 1100., uEnd - 60., abs(dot(p, uAxis)) + (drift - .5) * 700.);
+    // 双城合璧：接着另一座城的那头，化得更早更缓
+    if (uJoint.y > .5) ends = max(ends, smoothstep(uEnd - 2300., uEnd - 200., dot(p, uAxis) * sign(uJoint.x) + (drift - .5) * 1100.));
     mist = max(mist, max(top, ends));
   }
   return clamp(mist, 0., 1.);
@@ -428,6 +433,25 @@ vec3 finish(vec3 color, vec2 px){
   return color;
 }
 
+/** 两城之间的远山：三重山影，山头勾线，山脚化进云里。at 从接缝和画底量起，单位米 */
+vec3 hills(vec3 color, vec2 at){
+  float spread = smoothstep(3000., 900., abs(at.x)), soft = 1.2 / uMetre;
+  for (int i = 0; i < 3; i++) {
+    float f = float(i), x = at.x * (.0013 + .0005 * f) + f * 37.3 + 90.;
+    float top = 940. - f * 270. + (fbm(vec2(x, f * 9.1)) - .47) * (1250. - f * 260.) + (noise(vec2(at.x * .03, f)) - .5) * 16.;
+    float below = top * mix(.35, 1., spread) - at.y;
+    if (below < -soft * 2.) continue;
+    float body = smoothstep(-soft, soft, below) * spread;
+    float foot = exp(-max(below, 0.) / (210. - f * 25.));
+    vec3 tone = mix(uBlue, uGreen, clamp(f * .45 + below * .0016, 0., 1.));
+    tone = mix(tone, uInk, smoothstep(.56, .7, fbm(at * vec2(.02, .006) + f * 5.)) * .3 * uStroke);
+    color = mix(color, uMist, body * smoothstep(600., 0., below)); // 近山挡住远山
+    color = mix(color, tone, body * foot * (.42 + f * .2));
+    color = mix(color, mix(uInk, uGold, uNight * .7), smoothstep(soft * 1.8, 0., abs(below)) * spread * (.3 + f * .15));
+  }
+  return color;
+}
+
 /** 进度走到 from 与 to 之间时，次序为 order（0~1）的地方轮到了没有 */
 float turn(float from, float to, float order, float soft){
   float t = (uDraw - from) / (to - from) * (1. + soft);
@@ -519,6 +543,7 @@ void main(){
     color = mix(color, mix(uSunColor, mix(uGold, vec3(1), .5), uNight), disc * smoothstep(.5, .9, haze) * .9 * (1. - veil));
   }
 
+  if (uJoint.y > .5) color = mix(color, hills(color, vec2(px.x / uMetre - uEnd - uJoint.x, px.y / uMetre)), haze);
   color = uDraw < 1. ? mix(color, weather(color, px), smoothstep(.85, 1., uDraw)) : weather(color, px);
   color = finish(color, px);
 

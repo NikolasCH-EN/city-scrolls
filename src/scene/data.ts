@@ -65,15 +65,20 @@ const inNear = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < NE
 /** 开运算：先取附近最低，再取附近最高，再抹平。比半径窄的凸起（楼群）会消失，成片的山坡不变 */
 function open(grid: Float32Array, width: number, radius: number) {
   const height = grid.length / width
-  const sweep = (from: Float32Array, pick: (a: number, b: number) => number) => {
+  // 分段记下从段首、段尾起的最低值，任意一段窗口就只要比较两个数，与半径无关。sign 为 -1 时取最高
+  const sweep = (from: Float32Array, sign: 1 | -1) => {
+    const window = radius * 2 + 1
     for (const [stride, count, step, lines] of [[1, width, width, height], [width, height, 1, width]]) {
       const next = new Float32Array(from.length)
-      for (let line = 0; line < lines; line++)
-        for (let i = 0; i < count; i++) {
-          let best = from[line * step + i * stride]
-          for (let j = Math.max(0, i - radius); j <= Math.min(count - 1, i + radius); j++) best = pick(best, from[line * step + j * stride])
-          next[line * step + i * stride] = best
-        }
+      const size = Math.ceil((count + radius * 2) / window) * window
+      const [row, head, tail] = [new Float32Array(size), new Float32Array(size), new Float32Array(size)]
+      for (let line = 0; line < lines; line++) {
+        row.fill(Infinity)
+        for (let i = 0; i < count; i++) row[i + radius] = from[line * step + i * stride] * sign
+        for (let i = 0; i < size; i++) head[i] = i % window === 0 || row[i] < head[i - 1] ? row[i] : head[i - 1]
+        for (let i = size - 1; i >= 0; i--) tail[i] = i % window === window - 1 || row[i] < tail[i + 1] ? row[i] : tail[i + 1]
+        for (let i = 0; i < count; i++) next[line * step + i * stride] = (tail[i] < head[i + window - 1] ? tail[i] : head[i + window - 1]) * sign
+      }
       from = next
     }
     return from
@@ -94,7 +99,7 @@ function open(grid: Float32Array, width: number, radius: number) {
     }
     return from
   }
-  return mean(sweep(sweep(grid, Math.min), Math.max))
+  return mean(sweep(sweep(grid, 1), -1))
 }
 
 export async function loadCity([lng, lat]: City['center'], maskSize: number) {
@@ -112,7 +117,7 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
   }
 
   /** 高程，拼成一张网格后双线性取样 */
-  async function loadDem(half: number, z: number, blur: number) {
+  async function loadDem(half: number, z: number, blur: number, clean = false) {
     const tiles = tilesWithin(half, z)
     const minX = Math.min(...tiles.map((t) => t.x))
     const minY = Math.min(...tiles.map((t) => t.y))
@@ -153,7 +158,7 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
       grid = next
     }
     const unit = (2 ** z * 256) / scale
-    const bare = open(grid, width, Math.round(170 * unit))
+    const bare = clean ? open(grid, width, Math.round(170 * unit)) : grid
     const originX = x0 * 2 ** z * 256 - minX * 256 - 0.5
     const originY = y0 * 2 ** z * 256 - minY * 256 - 0.5
     /** bareness 为 1 时取去掉楼群以后的地面 */
@@ -241,7 +246,7 @@ export async function loadCity([lng, lat]: City['center'], maskSize: number) {
 
   const [farDem, nearDem, farTiles, nearTiles] = await Promise.all([
     loadDem(FAR, 11, 1),
-    loadDem(NEAR + 1500, 13, 5),
+    loadDem(NEAR + 1500, 13, 5, true),
     loadVector(FAR, 11),
     loadVector(NEAR, 14),
   ])

@@ -8,6 +8,10 @@ export const HALF = 4700 // 画心半长
 export const TALL = 1600 // 画心高度对应多少米
 export const HEAD = TALL * 0.8 // 右端引首的宽度
 export const TAIL = TALL * 0.7 // 左端拖尾的宽度
+export const GAP = 1000 // 双城合璧时，两幅画心之间隔多远，画远山
+export const MELT = 700 // 从隔处正中往两边各这么宽，一座城的天色化入另一座
+export const SPAN = HALF * 2 + GAP // 两座城的中心相隔多远
+export const REACH = HALF + GAP / 2 + MELT // 为了化开，每座城要多画到哪里
 const TILT = 12 // 俯角
 const BACK = 4500 // 镜头离画面中心多远，只影响云雾和墨色的浓淡
 const CENTRE = 0.33 // 城市中心在画面高度的哪里，自下而上
@@ -17,6 +21,7 @@ export class Handscroll {
   readonly gaze = new THREE.Vector3()
   readonly axis = new THREE.Vector3()
   at = HALF + HEAD
+  extra = 0 // 左边又接了多长的画
   speed = 0 // 米每秒
   playing = false
   private readonly origin = new THREE.Vector3()
@@ -37,7 +42,7 @@ export class Handscroll {
   }
 
   get range(): [min: number, max: number] {
-    const [min, max] = [-HALF - TAIL + this.visible / 2, HALF + HEAD - this.visible / 2]
+    const [min, max] = [-HALF - this.extra - TAIL + this.visible / 2, HALF + HEAD - this.visible / 2]
     return min < max ? [min, max] : [(min + max) / 2, (min + max) / 2]
   }
 

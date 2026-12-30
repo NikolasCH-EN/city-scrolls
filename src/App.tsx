@@ -6,13 +6,14 @@ import CheckPanel from './components/CheckPanel'
 import CityPicker from './components/CityPicker'
 import Controls from './components/Controls'
 import InfoPanel from './components/InfoPanel'
+import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import ScrollView from './components/ScrollView'
 import { CITIES, sealOf, type City } from './data/cities'
 import { useAsync } from './hooks/useAsync'
 import { useMinute } from './hooks/useMinute'
 import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } from './i18n'
-import { posterData } from './poster/data'
+import { pairData, posterData } from './poster/data'
 import type { Stats } from './scene/buildings'
 import { interfaceColors, staged, type Sky } from './scene/look'
 import { Stage } from './scene/stage'
@@ -25,6 +26,15 @@ import { openStudio } from './sound/studio'
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** 双城合璧的另一座城；stage 为空是还没画好 */
+interface Pair {
+  city: City
+  round: number // 重试时加一
+  stage: Stage | null
+  stats: Stats | null
+  failed: boolean
+}
 
 type Panel = 'cities' | 'info' | 'poster' | 'check' | null
 
@@ -43,6 +53,8 @@ export default function App() {
   const [turning, setTurning] = useState(false)
   const [touring, setTouring] = useState(false)
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
+  const [pair, setPair] = useState<Pair | null>(null)
+  const [choosing, setChoosing] = useState(false) // 正在挑另一座城
   const [brush, setBrush] = useState<'drawing' | 'signing' | null>(null) // 落笔成画：先作画，再题款盖印
   const [bare, setBare] = useState<number | null>(null) // 见山：楼群隐去多少，null 表示没有打开
   const [sounding, setSounding] = useState(false) // 环境声
@@ -58,12 +70,16 @@ export default function App() {
   const entry = (lang === 'en' && city.latin) || city.wiki
   const article = useAsync(`${lang}:${entry}`, (signal) => fetchArticle(entry, lang, signal))
   const w = weather.data
+  const { data: pairWeather } = useAsync(`${pair?.city.center}`, (signal) => (pair ? fetchWeather(pair.city.center, signal) : Promise.resolve(null)), WEATHER_REFRESH)
 
   const today = new Date().toDateString()
   const moments = useMemo(() => momentsOf(city), [city, today])
-  const hour = typeof chosen === 'number' ? chosen : (moments.find((m) => m.id === chosen)?.hour ?? localHour(city.tz))
+  const hourAt = (at: City, list: Moment[]) => (typeof chosen === 'number' ? chosen : (list.find((m) => m.id === chosen)?.hour ?? localHour(at.tz)))
+  const hour = hourAt(city, moments)
+  const pairHour = useMemo(() => (pair ? hourAt(pair.city, momentsOf(pair.city)) : 0), [pair?.city, chosen, hour])
   const place = cityName(city, lang)
   const atmosphere = useMemo(() => (sky === 'live' ? (w ? atmosphereOf(w) : null) : staged(sky)), [sky, w])
+  const pairAtmosphere = useMemo(() => (sky === 'live' ? (pairWeather ? atmosphereOf(pairWeather) : null) : staged(sky)), [sky, pairWeather])
   const colors = interfaceColors(style, city, hour)
 
   useLayoutEffect(() => {
@@ -169,7 +185,19 @@ export default function App() {
     setPanel('check')
   }
   const weatherText = sky === 'live' && w ? `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C` : ''
-  const poster = () => posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated: stats?.estimated ?? 0, colors })
+  const poster = () => {
+    const drawn = [stats, pair?.stage ? pair.stats : null].filter((s) => s !== null)
+    const total = drawn.reduce((sum, s) => sum + s.count, 0)
+    const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
+    const own = posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, style, estimated, colors })
+    if (!pair?.stage) return own
+    const other = posterData({ lang, city: pair.city, hour: pairHour, weather: null, style, estimated, colors })
+    return pairData(lang, [city, own], [pair.city, other])
+  }
+  const separate = () => {
+    setPair(null)
+    setChoosing(false)
+  }
   const drawable = stats !== null && loading === null && !weather.loading // 画面没备好或天气还没回来时，装裱出来会缺内容
   const seals: [string, string] = [sealOf(city), style.seal]
 
@@ -179,8 +207,33 @@ export default function App() {
         <div ref={sheet} className="absolute inset-0">
           {unrolled && <div aria-hidden className="mount" style={{ backgroundColor: style.mount }} />}
           <div ref={container} role="img" aria-label={t.painting(place)} className={unrolled ? 'picture' : 'absolute inset-0'} />
+          {unrolled && stage && pair && !pair.failed && (
+            <Partner
+              key={`${pair.city.center} ${pair.round}`}
+              lead={stage}
+              scene={{ city: pair.city, style, hour: pairHour, atmosphere: pairAtmosphere }}
+              bare={bare ?? 0}
+              onReady={(ready, drawn) => setPair((p) => p && { ...p, stage: ready, stats: drawn })}
+              onFailed={() => setPair((p) => p && { ...p, stage: null, failed: true })}
+            />
+          )}
         </div>
-        {unrolled && stage && <ScrollView stage={stage} data={poster()} sheet={sheet} silent={bare !== null && bare > 0.6} onListen={setListening} onClose={() => setUnrolled(false)} />}
+        {unrolled && stage && (
+          <ScrollView
+            stage={stage}
+            partner={pair?.stage ?? null}
+            data={poster()}
+            sheet={sheet}
+            silent={bare !== null && bare > 0.6}
+            onListen={setListening}
+            pairing={pair !== null}
+            onPair={() => (pair ? separate() : setChoosing((on) => !on))}
+            onClose={() => {
+              setUnrolled(false)
+              separate()
+            }}
+          />
+        )}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
@@ -282,6 +335,14 @@ export default function App() {
             <CheckPanel stage={stage} onClose={() => setPanel(null)} />
           </div>
         )}
+        {choosing && (
+          <div className="pointer-events-none absolute top-16 bottom-40 left-6 z-30 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:w-auto short:top-12 short:bottom-2">
+            <CityPicker
+              onSelect={(next) => next.name !== city.name && setPair({ city: next, round: 0, stage: null, stats: null, failed: false })}
+              onClose={() => setChoosing(false)}
+            />
+          </div>
+        )}
         {panel === 'cities' && (
           <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-20 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:w-auto short:top-2 short:bottom-2">
             <CityPicker
@@ -304,6 +365,19 @@ export default function App() {
               <button className="chip bg-accent text-on-accent" onClick={() => (broken ? location.reload() : show(failed!))}>
                 {broken ? t.reload : t.retry}
               </button>
+            </p>
+          )}
+          {pair?.failed && (
+            <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
+              {t.loadFailed(cityName(pair.city, lang))}
+              <button className="chip bg-accent text-on-accent" onClick={() => setPair({ ...pair, round: pair.round + 1, failed: false })}>
+                {t.retry}
+              </button>
+            </p>
+          )}
+          {pair && !pair.failed && !pair.stage && (
+            <p role="status" className="panel px-4 py-2">
+              {t.drawing(cityName(pair.city, lang))}
             </p>
           )}
           {loading && (
