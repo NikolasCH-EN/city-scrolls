@@ -58,7 +58,7 @@ export default function Partner({ lead, scene, bare, onReady, onFailed }: Props)
     }
   }, [lead])
 
-  const { city, style, hour, atmosphere, season } = scene
+  const { city, style, hour, atmosphere, season, show } = scene
   useLayoutEffect(() => {
     const { current: stage } = own
     if (!stage) return
@@ -67,7 +67,7 @@ export default function Partner({ lead, scene, bare, onReady, onFailed }: Props)
     if (painted.current === next) stage.setScene(scene)
     else stage.transition(() => stage.setScene(scene))
     painted.current = next
-  }, [city, style, hour, atmosphere, season])
+  }, [city, style, hour, atmosphere, season, show])
 
   return <div ref={box} aria-hidden className="picture pointer-events-none invisible" />
 }

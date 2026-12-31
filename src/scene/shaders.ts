@@ -1,5 +1,5 @@
 // 渲染分两步：先把颜色、法线、编号、距离画到两张图上，再在合成时勾墨线、铺云雾、染绢纸。
-const common = /* glsl */ `
+export const common = /* glsl */ `
 precision highp float;
 uniform float uTime, uNight;
 uniform vec3 uSun, uLight, uShade;
@@ -47,6 +47,30 @@ vec3 snowed(vec3 color, vec3 p, float up, float lit){
   float cover = smoothstep(.55, .85, up + (fbm(p.xz * .02) - .5) * .5) * uSnow;
   vec3 snow = uMode == 4 ? mix(uGold, uWhite, .7) : wash(mix(uWhite, vec3(1), .6), lit);
   return mix(color, snow, cover * .88);
+}
+`
+
+/** 云雾，合成时和叠加的那一层都要用 */
+export const mist = /* glsl */ `
+uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
+uniform vec2 uJoint; // 双城合璧的接缝在哪里（米），第二个数为 1 才有
+/** 云雾浓度：越远越浓，低处比高处浓，近处有游动的云带 */
+float mistAt(vec3 p, float dist){
+  float drift = fbm(p.xz * .00055 + vec2(uTime * .006, 0.));
+  float low = smoothstep(420., 30., p.y);
+  float far = 1. - exp(-pow(max(dist - 3200., 0.) / 11000., 1.25));
+  float band = smoothstep(.45, .68, drift) * smoothstep(230., 20., p.y) * smoothstep(2900., 5600., dist) * smoothstep(600., 2600., length(p.xz)); // 不遮市中心
+  float fog = (1. - exp(-max(dist - 1200., 0.) / 3800.)) * mix(.75, 1.1, low) * mix(.75, 1.15, drift);
+  float mist = max((far * mix(.62, 1.25, low) + band * .95) * uMistGain, fog * uFog);
+  if (uFlat > .5) {
+    // 长卷：天头和卷首卷尾留白，山头从云里露出来
+    float top = smoothstep(5900., 8600., dist - p.y * 3.4 + (drift - .5) * 2000.);
+    float ends = smoothstep(uEnd - 1100., uEnd - 60., abs(dot(p, uAxis)) + (drift - .5) * 700.);
+    // 双城合璧：接着另一座城的那头，化得更早更缓
+    if (uJoint.y > .5) ends = max(ends, smoothstep(uEnd - 2300., uEnd - 200., dot(p, uAxis) * sign(uJoint.x) + (drift - .5) * 1100.));
+    mist = max(mist, max(top, ends));
+  }
+  return clamp(mist, 0., 1.);
 }
 `
 
@@ -135,7 +159,7 @@ void main(){
   float lit = sunlight(vWorld, n);
   land = wash(land, lit);
   land = snowed(land, vWorld, n.y - (1. - n.y) * 1.5, lit);
-  land = mix(land, uGold, mask.b * uNight * (.5 + .5 * noise(vWorld.xz * .03)) * .85);
+  land = mix(land, uGold, mask.b * uNight * (.5 + .5 * noise(vWorld.xz * .03)) * .5);
   land = mix(land, uMode == 4 ? uInk : uSilk * uLight, mask.b * (1. - uNight) * .55);
 
   // 水：细密的网纹，留白为底
@@ -164,9 +188,9 @@ void main(){
 
 export const cityVertex = /* glsl */ `
 in vec4 info, face; // face：法线 + 楼的大小
-uniform float uSink; // 楼群沉下去多少米；船不动
+uniform float uSink; // 楼群沉下去多少米
 out vec3 vWorld; out vec3 vNormal; out vec4 vInfo; flat out float vKind; out float vSize;
-void main(){ vWorld = position; if (abs(info.w - 4.5) > .5) vWorld.y -= uSink; vNormal = face.xyz; vSize = face.w * 127. * projectionMatrix[1][1] * 450.; // 除以距离就是在 900 像素高的画面上占多少像素
+void main(){ vWorld = position; vWorld.y -= uSink; vNormal = face.xyz; vSize = face.w * 127. * projectionMatrix[1][1] * 450.; // 除以距离就是在 900 像素高的画面上占多少像素
   vInfo = vec4(info.xyz, fract(info.w)); vKind = floor(info.w); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }
 `
 
@@ -232,9 +256,13 @@ void main(){
     color = wash(mix(glaze, uRed, landmark), lit);
     color = snowed(color, vWorld, n.y, lit);
     lamp = uNight * .3;
-  } else { // 船
-    color = vInfo.z > 1. ? mix(uSilk, uOchre, .25) * uLight : mix(uInk, uOchre, .3);
-    lamp = vInfo.z > 1. ? uNight * .35 : 0.;
+  } else if (vInfo.z > 10.) { // 帆，一道道竹篾
+    color = mix(mix(uSilk, uOchre, .25 + seed * .9), uWhite, .25) * uLight;
+    color = mix(color, uInk, rule(vInfo.y - 9., 3.3, 3.) * .4);
+    lamp = uNight * .4 * smoothstep(40., 8., vInfo.y);
+  } else { // 船身和篷
+    color = mix(uInk, uOchre, seed > .5 ? .5 : .3);
+    lamp = uNight * (seed > .5 ? .55 : 0.);
   }
   color = mix(color, uGold, lamp);
   outColor = vec4(color, detail); // 透明度里存墨线的轻重
@@ -354,39 +382,18 @@ void main(){
 }
 `
 
-export const composeFragment = /* glsl */ `${common}
+export const composeFragment = /* glsl */ `${common}${mist}
 uniform sampler2D uColor, uInfo;
 uniform vec3 uMist, uSkyTop, uInk, uSunColor;
 uniform vec2 uPixel;
 uniform vec3 uMoon;
 uniform vec2 uOrigin; // 长卷里当前画面左下角在整幅画上的像素位置
-uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
 uniform float uMetre; // 长卷上一米是多少像素
-uniform vec2 uJoint; // 双城合璧的接缝在哪里（米），第二个数为 1 才有
 uniform vec3 uGreen, uBlue, uOchre;
 uniform vec3 uDisc; // 长卷上的日月：位置（像素）和半径
 uniform float uDraw; // 落笔成画的进度，1 是画完了
 in vec2 vUv; in vec3 vRay; in vec3 vFrom;
 out vec4 outColor;
-
-/** 云雾浓度：越远越浓，低处比高处浓，近处有游动的云带 */
-float mistAt(vec3 p, float dist){
-  float drift = fbm(p.xz * .00055 + vec2(uTime * .006, 0.));
-  float low = smoothstep(420., 30., p.y);
-  float far = 1. - exp(-pow(max(dist - 3200., 0.) / 11000., 1.25));
-  float band = smoothstep(.45, .68, drift) * smoothstep(230., 20., p.y) * smoothstep(2900., 5600., dist) * smoothstep(600., 2600., length(p.xz)); // 不遮市中心
-  float fog = (1. - exp(-max(dist - 1200., 0.) / 3800.)) * mix(.75, 1.1, low) * mix(.75, 1.15, drift);
-  float mist = max((far * mix(.62, 1.25, low) + band * .95) * uMistGain, fog * uFog);
-  if (uFlat > .5) {
-    // 长卷：天头和卷首卷尾留白，山头从云里露出来
-    float top = smoothstep(5900., 8600., dist - p.y * 3.4 + (drift - .5) * 2000.);
-    float ends = smoothstep(uEnd - 1100., uEnd - 60., abs(dot(p, uAxis)) + (drift - .5) * 700.);
-    // 双城合璧：接着另一座城的那头，化得更早更缓
-    if (uJoint.y > .5) ends = max(ends, smoothstep(uEnd - 2300., uEnd - 200., dot(p, uAxis) * sign(uJoint.x) + (drift - .5) * 1100.));
-    mist = max(mist, max(top, ends));
-  }
-  return clamp(mist, 0., 1.);
-}
 
 /** 雨是斜斜的细线，雪是飘落的圆点，各分远近三层 */
 vec3 weather(vec3 color, vec2 px){

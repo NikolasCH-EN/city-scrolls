@@ -16,11 +16,12 @@ import { useMinute } from './hooks/useMinute'
 import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } from './i18n'
 import { pairData, posterData } from './poster/data'
 import type { Stats } from './scene/buildings'
+import { festivalOf, type Show } from './scene/festival'
 import { interfaceColors, staged, type Sky } from './scene/look'
 import { termOf, type Season } from './scene/season'
 import { Stage } from './scene/stage'
 import { STYLES, type Style } from './scene/styles'
-import { chineseHour, formatHour, localHour } from './scene/sun'
+import { chineseHour, formatHour, localHour, sunAt } from './scene/sun'
 import { momentsOf, viewAt, type Moment } from './scene/views'
 import { Ambience, sceneryOf } from './sound/ambience'
 import { openStudio, restStudio } from './sound/studio'
@@ -51,6 +52,7 @@ export default function App() {
   const [style, setStyle] = useState(STYLES[0])
   const [sky, setSky] = useState<Sky>('live')
   const [season, setSeason] = useState<Season>('live')
+  const [festive, setFestive] = useState<Show | 'live' | null>('live') // live 表示逢年过节才有
   const [chosen, setChosen] = useState<Moment['id'] | number | null>(null) // 数字是自己拖出来的钟点，null 表示与当地时间同步
   const [panel, setPanel] = useState<Panel>(location.hash === '#check' ? 'check' : null) // 网址末尾加 #check 直接打开检测页
   const [turning, setTurning] = useState(false)
@@ -83,6 +85,7 @@ export default function App() {
   const place = cityName(city, lang)
   const atmosphere = useMemo(() => (sky === 'live' ? (w ? atmosphereOf(w) : null) : staged(sky)), [sky, w])
   const pairAtmosphere = useMemo(() => (sky === 'live' ? (pairWeather ? atmosphereOf(pairWeather) : null) : staged(sky)), [sky, pairWeather])
+  const show = festive === 'live' ? festivalOf(city.tz) : festive
   const colors = interfaceColors(style, city, hour)
 
   useLayoutEffect(() => {
@@ -109,9 +112,9 @@ export default function App() {
     }
   }, [])
 
-  useLayoutEffect(() => stage?.setScene({ city, style, hour, atmosphere, season }), [stage, city, style, hour, atmosphere, season, today])
+  useLayoutEffect(() => stage?.setScene({ city, style, hour, atmosphere, season, show }), [stage, city, style, hour, atmosphere, season, show, today])
 
-  function show(next: City) {
+  function visit(next: City) {
     if (!stage) return
     setLoading(next)
     setFailed(null)
@@ -142,7 +145,7 @@ export default function App() {
   const latest = useRef(chosen)
   latest.current = chosen
 
-  useEffect(() => show(CITIES[0]), [stage])
+  useEffect(() => visit(CITIES[0]), [stage])
 
   useEffect(() => {
     if (ambience.current) ambience.current.volume = sounding ? (listening ? 0.4 : 1) : 0
@@ -160,7 +163,7 @@ export default function App() {
   }, [stage, moving])
   useEffect(() => {
     if (!touring || loading || panel === 'poster') return
-    const timer = setTimeout(() => show(CITIES[(CITIES.indexOf(city) + 1) % CITIES.length]), TOUR_INTERVAL)
+    const timer = setTimeout(() => visit(CITIES[(CITIES.indexOf(city) + 1) % CITIES.length]), TOUR_INTERVAL)
     return () => clearTimeout(timer)
   }, [touring, loading, panel, city])
 
@@ -219,7 +222,7 @@ export default function App() {
             <Partner
               key={`${pair.city.center} ${pair.round}`}
               lead={stage}
-              scene={{ city: pair.city, style, hour: pairHour, atmosphere: pairAtmosphere, season }}
+              scene={{ city: pair.city, style, hour: pairHour, atmosphere: pairAtmosphere, season, show: festive === 'live' ? festivalOf(pair.city.tz) : festive }}
               bare={bare ?? 0}
               onReady={(ready, drawn) => setPair((p) => p && { ...p, stage: ready, stats: drawn })}
               onFailed={() => setPair((p) => p && { ...p, stage: null, failed: true })}
@@ -366,7 +369,7 @@ export default function App() {
             <CityPicker
               onSelect={(next) => {
                 setTouring(false) // 否则稍后会被巡游带走
-                show(next)
+                visit(next)
               }}
               onClose={() => {
                 setPanel(null)
@@ -380,7 +383,7 @@ export default function App() {
           {(broken || failed) && (
             <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
               {broken ? t[broken] : t.loadFailed(cityName(failed!, lang))}
-              <button className="chip bg-accent text-on-accent" onClick={() => (broken ? location.reload() : show(failed!))}>
+              <button className="chip bg-accent text-on-accent" onClick={() => (broken ? location.reload() : visit(failed!))}>
                 {broken ? t.reload : t.retry}
               </button>
             </p>
@@ -445,6 +448,11 @@ export default function App() {
             onSky={setSky}
             season={season}
             onSeason={(next) => next !== season && dissolve(() => setSeason(next))}
+            show={show}
+            onShow={(next) => {
+              setFestive(next)
+              if (next && sunAt(city, hour).altitude > -5) pickMoment(moments.find((m) => m.id === 'night')!) // 天亮着看不见，直接入夜
+            }}
             moments={moments}
             moment={typeof chosen === 'number' ? null : (chosen ?? 'live')}
             onMoment={pickMoment}

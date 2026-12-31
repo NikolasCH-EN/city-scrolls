@@ -7,6 +7,8 @@ import type { Ground } from './data'
 import { FAR, NEAR } from './data'
 import { HALF, Handscroll, GAP, MELT, SPAN, TALL } from './handscroll'
 import { between, tintAt } from './look'
+import type { Show } from './festival'
+import { Living } from './living'
 import { Quality } from './quality'
 import { tuningOf, type Tuning } from '../sound/tuning'
 import * as shaders from './shaders'
@@ -23,6 +25,7 @@ export interface Scene {
   hour: number
   atmosphere: Atmosphere | null
   season: Season
+  show: Show | null // 烟花或天灯，天黑以后才看得见
 }
 
 THREE.ColorManagement.enabled = false // 颜料按屏幕颜色直接调，不做线性空间换算
@@ -32,6 +35,9 @@ const SHADOW_HALF = 3400
 const FLIGHT = 2600
 const PAINTING = 7000 // 落笔成画要多久
 const IDLE_INTERVAL = 30 // 镜头不动时只有水和云在慢慢动，约 30 帧就够，省电
+
+// 靠左行驶的国家和地区，按时区认
+const KEEP_LEFT = /^(Australia|Europe\/(London|Dublin|Malta|Jersey|Guernsey|Isle_of_Man)|Pacific\/(Auckland|Fiji)|Africa\/(Johannesburg|Nairobi|Harare|Kampala|Dar_es_Salaam|Lusaka|Maputo|Windhoek|Gaborone)|Asia\/(Tokyo|Hong_Kong|Macau|Singapore|Kuala_Lumpur|Kuching|Bangkok|Jakarta|Makassar|Kolkata|Calcutta|Colombo|Dhaka|Karachi|Kathmandu|Thimphu|Brunei|Nicosia)|Indian\/)/
 
 const direction = (azimuth: number, altitude: number) => {
   const [a, h] = [degToRad(azimuth), degToRad(altitude)]
@@ -66,6 +72,7 @@ const makeUniforms = () => ({
   uFlat: { value: 0 }, uGaze: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3() }, uEnd: { value: HALF },
   uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() }, uMetre: { value: 1 }, uJoint: { value: new THREE.Vector2() },
   uDraw: { value: 1 }, uCity: { value: 1 }, uSink: { value: 0 },
+  uTraffic: { value: 0 }, uKeep: { value: 1 }, uHearth: { value: 0 }, uFire: { value: 0 }, uLamps: { value: 0 }, uFocus: { value: new THREE.Vector3() },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
 const PAINT = {
@@ -100,6 +107,7 @@ export class Stage {
   private readonly casters = new THREE.Scene()
   private readonly screen = new THREE.Scene()
   private readonly materials: Record<'terrain' | 'city' | 'tree' | 'cable', THREE.ShaderMaterial>
+  private readonly living: Living
   private quality = new Quality()
   private partner: Stage | null = null // 双城合璧时接在左边的另一座城
   private asleep = false // 作为第二座城还没露面时，不占画布的显存
@@ -109,7 +117,7 @@ export class Stage {
   private ground: Ground = () => 0
   private worker: Worker | null = null
   private flight: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null
-  private weather = { rain: 0, snow: 0, fog: 0, cloud: 0 } // 目标值，画面逐渐靠近它
+  private weather = { rain: 0, snow: 0, fog: 0, cloud: 0, fire: 0, lamps: 0 } // 目标值，画面逐渐靠近它
   private cloud = 0
   private sunlight = 1
   private shadowDirty = true
@@ -184,6 +192,8 @@ export class Stage {
     this.screen.add(fullscreen(material(shaders.screenVertex, shaders.composeFragment)))
     this.scene.add(fullscreen(material(shaders.skyVertex, shaders.skyFragment)))
 
+    this.living = new Living(this.uniforms, this.scene, this.modest)
+
     this.observer = new ResizeObserver(() => {
       this.resize()
       if (this.ready) this.render()
@@ -243,6 +253,7 @@ export class Stage {
   }
 
   private clear() {
+    this.living.clear()
     for (const group of [this.model, this.shadows]) {
       group.removeFromParent()
       group.traverse((o) => {
@@ -256,12 +267,13 @@ export class Stage {
     }
   }
 
-  private install({ height, buildings, trees, nearMask, farMask, peak, towers, wet }: Model) {
+  private install({ height, buildings, trees, nearMask, farMask, peak, towers, wet, life }: Model) {
     this.clear()
     Object.assign(this, { towers, wet })
     this.peak = peak
     this.bare = { now: 0, to: 0, pace: 1 }
     this.sink()
+    this.living.install(life)
     this.uniforms.uNear.value = maskTexture(nearMask)
     this.uniforms.uFar.value = maskTexture(farMask)
     this.ground = heightAt(height)
@@ -309,7 +321,7 @@ export class Stage {
   }
 
   /** 时间、风格、天气。重复调用没有额外开销 */
-  setScene({ city, style, hour, atmosphere, season }: Scene) {
+  setScene({ city, style, hour, atmosphere, season, show }: Scene) {
     const { uniforms: u } = this
     this.look = city.look
     this.tuning = tuningOf(city)
@@ -340,6 +352,12 @@ export class Stage {
     this.sunlight = moonlit ? (moonAltitude > 3 ? 0.45 : 0) : between(-4, 6, altitude)
     u.uNight.value = between(1, -7, altitude)
 
+    // 做饭的时辰：日出和日落前后。冬天要取暖，整天都有几家
+    u.uHearth.value = Math.max(0.18 + bare * 0.3, between(-9, -2, altitude) * between(18, 9, altitude)) * (1 - u.uNight.value * 0.5)
+    u.uKeep.value = KEEP_LEFT.test(city.tz) ? -1 : 1
+    // 傍晚车最多，后半夜最少
+    u.uTraffic.value = 0.3 + 0.7 * Math.max(between(4.5, 7, hour) * between(26, 22, hour), between(1.5, 0, hour) * 0.4)
+
     if (!source.equals(u.uSun.value)) {
       u.uSun.value.copy(source)
       this.aimShadow()
@@ -351,6 +369,8 @@ export class Stage {
       snow: kind === 'snow' ? 0.4 + strength * 0.6 : 0,
       fog: kind === 'fog' ? 1 : kind === 'clear' ? 0 : 0.35 + strength * 0.25,
       cloud,
+      fire: show === 'fireworks' ? 1 : 0,
+      lamps: show === 'lanterns' ? 1 : 0,
     }
   }
 
@@ -610,6 +630,8 @@ export class Stage {
     u.uRain.value = lerp(u.uRain.value, w.rain, t)
     u.uSnow.value = lerp(u.uSnow.value, w.snow, t)
     u.uFog.value = lerp(u.uFog.value, w.fog, t)
+    u.uFire.value = lerp(u.uFire.value, w.fire, t)
+    u.uLamps.value = lerp(u.uLamps.value, w.lamps, t)
     this.cloud = lerp(this.cloud, w.cloud, t)
     u.uShadow.value = this.sunlight * (1 - this.cloud * 0.75) // 阴天影子淡
   }
@@ -687,6 +709,8 @@ export class Stage {
   private render() {
     const camera = this.scroll?.camera ?? this.camera
     camera.updateMatrixWorld()
+    this.uniforms.uFocus.value.set(this.scroll ? camera.position.dot(this.scroll.axis) : 0, this.scroll ? HALF : 2600, this.controls.target.y)
+    this.living.update(this.uniforms.uTime.value)
     this.uniforms.uInverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     if (this.shadowDirty) {
       this.shadowDirty = false
@@ -699,5 +723,6 @@ export class Stage {
     this.renderer.render(this.scene, camera)
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.screen, camera)
+    this.renderer.render(this.living.overlay, camera)
   }
 }

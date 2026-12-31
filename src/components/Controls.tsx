@@ -1,5 +1,6 @@
 import type { City } from '../data/cities'
 import { cityName, useText } from '../i18n'
+import { SHOWS, type Show } from '../scene/festival'
 import { SKIES, type Sky } from '../scene/look'
 import { SEASONS, type Season } from '../scene/season'
 import { STYLES, type Style } from '../scene/styles'
@@ -14,6 +15,8 @@ interface Props {
   onSky: (sky: Sky) => void
   season: Season
   onSeason: (season: Season) => void
+  show: Show | null // 正在放烟花还是天灯
+  onShow: (show: Show | null) => void
   moments: Moment[]
   moment: Moment['id'] | 'live' | null // 自己拖出来的钟点为 null
   onMoment: (moment: Moment | null) => void // null 表示回到此刻
@@ -21,13 +24,13 @@ interface Props {
   onHour: (hour: number) => void
 }
 
-export default function Controls({ city, style, onStyle, sky, onSky, season, onSeason, moments, moment, onMoment, hour, onHour }: Props) {
+export default function Controls({ city, style, onStyle, sky, onSky, season, onSeason, show, onShow, moments, moment, onMoment, hour, onHour }: Props) {
   const { lang, t } = useText()
   const place = cityName(city, lang)
   return (
     <section
       aria-label={t.controls}
-      className="flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-5 gap-y-1.5 rounded-sm bg-surface/88 px-4 py-2.5 lang-en:max-w-5xl max-md:justify-center max-md:px-2 max-md:text-sm short:flex-nowrap short:justify-start short:overflow-x-auto short:py-1"
+      className="flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-5 gap-y-1.5 rounded-sm bg-surface/88 px-4 py-2.5 lang-en:max-w-6xl max-md:justify-center max-md:px-2 max-md:text-sm short:flex-nowrap short:justify-start short:overflow-x-auto short:py-1"
     >
       <div role="group" aria-label={t.style} className="flex shrink-0 gap-1 max-md:shrink max-md:flex-wrap max-md:justify-center max-md:gap-0">
         {STYLES.map((s) => {
@@ -65,6 +68,13 @@ export default function Controls({ city, style, onStyle, sky, onSky, season, onS
         {SEASONS.map((id) => (
           <button key={id} className="chip" aria-pressed={id === season} onClick={() => onSeason(id)} title={id === 'live' ? t.seasonHint(place) : undefined}>
             {t.seasons[id]}
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label={t.festival} className="flex shrink-0 gap-1">
+        {SHOWS.map((id) => (
+          <button key={id} className="chip" aria-pressed={id === show} title={t.showHints[id]} onClick={() => onShow(id === show ? null : id)}>
+            {t.shows[id]}
           </button>
         ))}
       </div>

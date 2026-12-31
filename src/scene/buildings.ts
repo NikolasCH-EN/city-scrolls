@@ -62,7 +62,11 @@ interface Building {
   score: number
 }
 
-export function buildCity({ cover, openness, nearTiles, project }: CityData, city: City, ground: Ground, budget: number) {
+/** 桥面多高：水面越开阔桥面越高，两端自然接到地面 */
+export const deckOf = ({ openness }: CityData, ground: Ground): Ground => (x, z) => Math.max(ground(x, z) + 5, 6 + 52 * openness(x, z) ** 1.5)
+
+export function buildCity(data: CityData, city: City, ground: Ground, budget: number) {
+  const { cover, nearTiles, project } = data
   const mesher = new Mesher()
   const [ax, az] = city.accent ? project(city.accent[0], city.accent[1]) : [0, 0]
   const accent = (x: number, z: number) => city.accent !== undefined && Math.hypot(x - ax, z - az) < city.accent[2]
@@ -105,6 +109,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
   // 有的城市有几十万栋房子，画不下也看不清：按大小和远近取舍，越远越疏
   all.sort((a, b) => b.score - a.score)
   let drawn = 0
+  const roofs: number[] = [] // 有烟火人家的矮房子：屋脊的位置
   const towers: number[] = [] // 听城用，每栋楼的数据顺序见 score.ts
   for (const b of all) {
     if (mesher.count > budget) break
@@ -124,6 +129,7 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
       ? fill > 0.6 && box.short > 5
       : !lifted && height <= 27 && outer.length <= 6 && fill > 0.82 && box.short > 5 && box.short < 32
     mesher.prism(rings, lifted ? base + lifted : lowest - 4, base + height, base, seed, !pitched)
+    if (pitched && !b.palace && height <= 16) roofs.push(b.x, base + height + box.short * 0.3, b.z)
     if (pitched) mesher.hipRoof(box, base + height, box.short * (b.palace ? 0.3 : 0.36), b.palace ? 3 : 1.8, seed, base, b.distance > 1800 && !b.palace)
     else if (height > 40 && area > 260 && !lifted && seed < 0.96) {
       // 楼顶的机房
@@ -132,9 +138,9 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
     }
   }
   mesher.size = 127
-  // 桥：水面越开阔桥面越高，两端自然接到地面；长桥加桥塔和拉索
+  // 桥：长桥加桥塔和拉索
   const cables: number[] = []
-  const deckAt = (x: number, z: number) => Math.max(ground(x, z) + 5, 6 + 52 * openness(x, z) ** 1.5)
+  const deckAt = deckOf(data, ground)
   for (const l of landmarks) {
     const from = mesher.count
     l.build({ mesher, ground, deck: deckAt, cables })
@@ -190,26 +196,11 @@ export function buildCity({ cover, openness, nearTiles, project }: CityData, cit
     })
   }
 
-  // 水上的帆船
-  for (let i = 0, placed = 0; i < 4000 && placed < 22; i++) {
-    const [x, z] = [(hash(i, 1) - 0.5) * NEAR * 1.3, (hash(i, 2) - 0.5) * NEAR * 1.3]
-    if ([0, 90, 180, 270].some((a) => cover(x + Math.cos(a) * 90, z + Math.sin(a) * 90).water < 0.9)) continue
-    placed++
-    const angle = hash(i, 3) * Math.PI
-    const [c, s] = [Math.cos(angle), Math.sin(angle)]
-    const y = ground(x, z)
-    const at = (u: number, h: number, w: number) => v(x + u * c - w * s, y + h, z + u * s + w * c)
-    const out = (w: number) => at(0, 0, w).sub(at(0, 0, 0))
-    const seed = 0.1 + hash(i, 4) * 0.8
-    mesher.quad([at(-20, 5, -4), at(20, 5, -4), at(20, 5, 4), at(-20, 5, 4)], KIND.boat, 0, seed, y + 5, v(0, 1, 0))
-    for (const w of [-4, 4]) mesher.quad([at(-14, 0.5, w * 0.6), at(14, 0.5, w * 0.6), at(20, 5, w), at(-20, 5, w)], KIND.boat, 0, seed, y + 5, out(w))
-    mesher.quad([at(-9, 8, 0), at(8, 8, 1), at(5, 38, 1), at(-5, 38, 0)], KIND.boat, 30, seed, y, out(1))
-  }
-
   return {
     ...mesher.finish(),
     cables: new Float32Array(cables),
     towers: new Float32Array(towers),
+    roofs,
     rest: all.slice(drawn).map((b) => b.rings[0]),
     stats: { count: all.length, drawn, estimated: all.length ? estimated / all.length : 0, tallest },
   }

@@ -60,6 +60,9 @@ const zh = {
   season: '季节',
   seasons: { live: '当季', spring: '春', summer: '夏', autumn: '秋', winter: '冬' },
   seasonHint: (city: string) => `${city}现在的季节`,
+  festival: '节庆',
+  shows: { fireworks: '烟花', lanterns: '天灯' },
+  showHints: { fireworks: '除夕到初三、元旦前后自动放', lanterns: '元宵节自动放' },
   // 从春分数起
   terms: '春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至 小寒 大寒 立春 雨水 惊蛰'.split(' '),
   termNow: (term: string) => `${term}时节`,
@@ -186,6 +189,9 @@ const en: typeof zh = {
   season: 'Season',
   seasons: { live: 'Current', spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' },
   seasonHint: (city) => `The season in ${city} now`,
+  festival: 'Festivals',
+  shows: { fireworks: 'Fireworks', lanterns: 'Lanterns' },
+  showHints: { fireworks: 'On by themselves at Lunar New Year and New Year', lanterns: 'On by themselves at the Lantern Festival' },
   terms: [
     'Spring Equinox', 'Clear and Bright', 'Grain Rain', 'Start of Summer', 'Lesser Fullness', 'Grain in Ear',
     'Summer Solstice', 'Lesser Heat', 'Greater Heat', 'Start of Autumn', 'End of Heat', 'White Dew',
