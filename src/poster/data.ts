@@ -40,11 +40,12 @@ interface Source {
   weather: Weather | null
   style: Style
   live: boolean // 画面用了实况天气
+  stars: boolean // 画面上看得见星
   estimated: number
   colors: Record<'--paper' | '--ink' | '--accent' | '--on-accent', string>
 }
 
-export function posterData({ lang, city, hour, season, weather: w, live, style, estimated, colors }: Source): PosterData {
+export function posterData({ lang, city, hour, season, weather: w, live, stars, style, estimated, colors }: Source): PosterData {
   const t = TEXT[lang]
   const zh = lang === 'zh'
   const same = (text: string): Written => ({ vertical: text, horizontal: text })
@@ -73,7 +74,7 @@ export function posterData({ lang, city, hour, season, weather: w, live, style, 
     credits: [
       '© OpenStreetMap contributors　© OpenMapTiles　OpenFreeMap',
       'openstreetmap.org/copyright', // 图片里点不开链接，要写出网址
-      [`${t.terrain} Terrain Tiles`, live && `${t.weather} Open-Meteo`].filter(Boolean).join('　'),
+      [`${t.terrain} Terrain Tiles`, live && `${t.weather} Open-Meteo`, stars && `${t.stars} Stellarium, HYG (CC BY-SA)`].filter(Boolean).join('　'),
       [new Intl.DateTimeFormat('sv-SE', { timeZone: city.tz }).format(date), estimated > 0 && t.estimatedShare(Math.round(estimated * 100))]
         .filter(Boolean)
         .join('　'),

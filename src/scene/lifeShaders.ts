@@ -24,7 +24,7 @@ void main(){
 `
 export const boatFragment = cityFragment
 
-const over = /* glsl */ `${common}
+export const over = /* glsl */ `${common}
 uniform sampler2D uInfo;
 uniform float uDraw;
 out vec4 outColor;

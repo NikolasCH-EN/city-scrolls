@@ -471,6 +471,18 @@ vec2 scrollCloud(vec3 ray){
   return vec2(max(line, tail), fill) * shown;
 }
 
+uniform mat3 uSphere;
+/** 银河：沿着银道的一条光带，朝人马座一侧更宽更亮，中间有暗缝 */
+float river(vec3 ray){
+  vec3 star = ray * uSphere; // 转回赤道坐标
+  float off = dot(star, vec3(-.8677, -.1981, .4560)), centre = .5 + .5 * dot(star, vec3(-.0549, -.8734, -.4839));
+  float wide = mix(.012, .032, centre);
+  float grain = fbm(star.xy * 7. + star.z * 5.3), dust = fbm(star.yz * 9. - star.x * 6.1 + 3.);
+  float band = exp(-off * off / wide) * smoothstep(.22, .75, grain + centre * .16);
+  band *= 1. - .75 * smoothstep(.42, .62, dust) * exp(-off * off / (wide * .22)) * smoothstep(.3, .8, centre);
+  return band * mix(.2, .34, centre) * smoothstep(.02, .3, ray.y);
+}
+
 float haze = 0.; // 当前像素的云雾浓度
 /** 各种风格的材质感 */
 vec3 finish(vec3 color, vec2 px){
@@ -544,7 +556,6 @@ void main(){
     sky = mix(sky, mix(uMist, uWhite, .5), scroll.y * uCloud * .7);
     sky = mix(sky, mix(uInk, uGold, uNight), scroll.x * uCloud);
   }
-  sky += uGold * .9 * step(.9965, hash(floor(ray.xz / max(ray.y, .05) * 90.))) * smoothstep(.08, .3, up) * uNight * .7 * (1. - max(max(uRain, uSnow), uFog));
   float veil = min(1., max(max(uRain, uSnow), uFog) * 1.6); // 雨雪雾天看不见日月星辰
   // 日月画得比实际大，位置是真实的
   float sun = dot(ray, uSunColor.r < 0. ? vec3(0) : uSun);
@@ -554,6 +565,7 @@ void main(){
     sky = mix(sky, uSunColor, pow(max(sun, 0.), 40.) * .16 * (1. - veil));
   }
   if (uNight > .2 && uMoon.y > 0.) sky = mix(sky, mix(uGold, vec3(1), .5), smoothstep(.9996, .9997, dot(ray, uMoon)) * uNight * (1. - veil));
+  if (uNight > .2) sky += mix(uGold, vec3(.85, .92, 1.), .7) * river(ray) * uNight * (1. - veil);
   sky = mix(sky, mix(uMist, uSkyTop, .35), veil * .75);
 
   if (uFlat > .5) sky = uMist;

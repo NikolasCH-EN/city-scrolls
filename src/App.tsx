@@ -9,6 +9,7 @@ import InfoPanel from './components/InfoPanel'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import ScrollView from './components/ScrollView'
+import SkyView from './components/SkyView'
 import Volume from './components/Volume'
 import { CITIES, sealOf, type City } from './data/cities'
 import { useAsync } from './hooks/useAsync'
@@ -58,6 +59,7 @@ export default function App() {
   const [turning, setTurning] = useState(false)
   const [touring, setTouring] = useState(false)
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
+  const [gazing, setGazing] = useState(false) // 观星
   const [pair, setPair] = useState<Pair | null>(null)
   const [choosing, setChoosing] = useState(false) // 正在挑另一座城
   const [brush, setBrush] = useState<'drawing' | 'signing' | null>(null) // 落笔成画：先作画，再题款盖印
@@ -86,6 +88,7 @@ export default function App() {
   const atmosphere = useMemo(() => (sky === 'live' ? (w ? atmosphereOf(w) : null) : staged(sky)), [sky, w])
   const pairAtmosphere = useMemo(() => (sky === 'live' ? (pairWeather ? atmosphereOf(pairWeather) : null) : staged(sky)), [sky, pairWeather])
   const show = festive === 'live' ? festivalOf(city.tz) : festive
+  const starry = !unrolled && sunAt(city, hour).altitude < 0 // 星表来源要署名
   const colors = interfaceColors(style, city, hour)
 
   useLayoutEffect(() => {
@@ -125,6 +128,8 @@ export default function App() {
         flushSync(() => {
           setCity(next)
           setBare(null)
+          setGazing(false)
+          stage.gaze(false)
           setBrush(paint ? 'drawing' : null)
         })
         return momentsOf(next).find((m) => m.id === current) ?? viewAt(next, typeof current === 'number' ? current : localHour(next.tz))
@@ -185,6 +190,20 @@ export default function App() {
     dissolve(() => setChosen(moment?.id ?? null))
     stage?.flyTo(moment ?? viewAt(city, localHour(city.tz)))
   }
+  function gaze(on: boolean) {
+    if (!stage || on === gazing) return
+    setTurning(false)
+    setTouring(false)
+    setPanel(null)
+    dissolve(() => {
+      stage.gaze(on)
+      setGazing(on)
+      if (on) {
+        if (atmosphere && atmosphere.kind !== 'clear') setSky('clear') // 雨雪雾天看不见星
+        if (sunAt(city, hour).altitude > -9) setChosen('night')
+      }
+    })
+  }
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
   function openCheck() {
     // 检测时由检测页控制转动
@@ -200,9 +219,9 @@ export default function App() {
   const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
   const poster = () => {
     const live = sky === 'live' && Boolean(w || (pair?.stage && pairWeather))
-    const own = posterData({ lang, city, hour, season, weather: sky === 'live' && w ? w : null, live, style, estimated, colors })
+    const own = posterData({ lang, city, hour, season, weather: sky === 'live' && w ? w : null, live, stars: starry, style, estimated, colors })
     if (!pair?.stage) return own
-    const other = posterData({ lang, city: pair.city, hour: pairHour, season, weather: null, live, style, estimated, colors })
+    const other = posterData({ lang, city: pair.city, hour: pairHour, season, weather: null, live, stars: false, style, estimated, colors })
     return pairData(lang, [city, own], [pair.city, other])
   }
   const separate = () => {
@@ -248,6 +267,8 @@ export default function App() {
           />
         )}
 
+        {gazing && stage && <SkyView stage={stage} hour={hour} onClose={() => gaze(false)} />}
+
         {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
             <button ref={heading} title={t.switchCity} className="pointer-events-auto hover:text-accent" onClick={() => setPanel('cities')}>
@@ -276,7 +297,7 @@ export default function App() {
           <button className="chip" aria-pressed={panel === 'info'} onClick={() => toggle('info')}>
             {t.info}
           </button>
-          <button className="chip max-md:hidden" aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
+          <button className="chip max-md:hidden disabled:opacity-45" disabled={gazing} aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
             {t.orbit}
           </button>
           <button className="chip" aria-pressed={touring} title={t.tourHint(TOUR_INTERVAL / 1000)} onClick={() => setTouring((on) => !on)}>
@@ -296,11 +317,16 @@ export default function App() {
           >
             {t.land}
           </button>
+          <button className="chip disabled:opacity-45" disabled={!drawable} aria-pressed={gazing} title={t.starsHint} onClick={() => gaze(!gazing)}>
+            {t.stars}
+          </button>
           <button
             className="chip disabled:opacity-45"
             disabled={!drawable}
             title={t.handscrollHint}
             onClick={() => {
+              setGazing(false)
+              stage?.gaze(false)
               setTurning(false)
               setTouring(false)
               setPanel(null)
@@ -467,6 +493,8 @@ export default function App() {
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}
           <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">{t.terrain} Terrain Tiles</a>{' '}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t.weather} Open-Meteo</a>{' '}
+          {starry && <a href="https://github.com/Stellarium/stellarium-skycultures/tree/master/chinese" target="_blank" rel="noreferrer">{t.stars} Stellarium</a>}{' '}
+          {starry && <a href="https://codeberg.org/astronexus/hyg" target="_blank" rel="noreferrer">HYG</a>}{' '}
           {estimated > 0 && t.estimatedShare(Math.round(estimated * 100))}
         </p>
 

@@ -8,12 +8,14 @@ import { FAR, NEAR } from './data'
 import { HALF, Handscroll, GAP, MELT, SPAN, TALL } from './handscroll'
 import { between, tintAt } from './look'
 import type { Show } from './festival'
+import { Heavens } from './heavens'
 import { Living } from './living'
 import { Quality } from './quality'
 import { tuningOf, type Tuning } from '../sound/tuning'
 import * as shaders from './shaders'
 import { foliageOf, type Season } from './season'
 import { STYLES, type Style } from './styles'
+import { sphereAt } from './sky'
 import { sunAt, toDate } from './sun'
 import { heightAt, terrainMesh } from './terrain'
 import type { View } from './views'
@@ -73,6 +75,7 @@ const makeUniforms = () => ({
   uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() }, uMetre: { value: 1 }, uJoint: { value: new THREE.Vector2() },
   uDraw: { value: 1 }, uCity: { value: 1 }, uSink: { value: 0 },
   uTraffic: { value: 0 }, uKeep: { value: 1 }, uHearth: { value: 0 }, uFire: { value: 0 }, uLamps: { value: 0 }, uFocus: { value: new THREE.Vector3() },
+  uSphere: { value: new THREE.Matrix3() }, uChart: { value: 0 }, uPicked: { value: -1 },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
 const PAINT = {
@@ -108,6 +111,8 @@ export class Stage {
   private readonly screen = new THREE.Scene()
   private readonly materials: Record<'terrain' | 'city' | 'tree' | 'cable', THREE.ShaderMaterial>
   private readonly living: Living
+  readonly heavens: Heavens
+  private sight: { azimuth: number; pitch: number; fov: number; home: THREE.Vector3 } | null = null // 观星时朝哪里看，以及原来的镜头位置
   private quality = new Quality()
   private partner: Stage | null = null // 双城合璧时接在左边的另一座城
   private asleep = false // 作为第二座城还没露面时，不占画布的显存
@@ -117,7 +122,7 @@ export class Stage {
   private ground: Ground = () => 0
   private worker: Worker | null = null
   private flight: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null
-  private weather = { rain: 0, snow: 0, fog: 0, cloud: 0, fire: 0, lamps: 0 } // 目标值，画面逐渐靠近它
+  private weather = { rain: 0, snow: 0, fog: 0, cloud: 0, fire: 0, lamps: 0, chart: 0 } // 目标值，画面逐渐靠近它
   private cloud = 0
   private sunlight = 1
   private shadowDirty = true
@@ -140,6 +145,8 @@ export class Stage {
   scroll: Handscroll | null = null
   /** 长卷每画一帧之前调用，界面上的引首和拖尾跟着移动 */
   onScroll: ((scroll: Handscroll) => void) | null = null
+  /** 观星时每画一帧之后调用，星名跟着天转 */
+  onSky: (() => void) | null = null
   /** 检测页用：转动时每画一帧报告一次与上一帧的间隔 */
   onFrame: ((delta: number) => void) | null = null
 
@@ -193,6 +200,9 @@ export class Stage {
     this.scene.add(fullscreen(material(shaders.skyVertex, shaders.skyFragment)))
 
     this.living = new Living(this.uniforms, this.scene, this.modest)
+    this.heavens = new Heavens(this.uniforms)
+    this.living.overlay.add(this.heavens.group)
+    this.heavens.group.renderOrder = -1
 
     this.observer = new ResizeObserver(() => {
       this.resize()
@@ -343,7 +353,10 @@ export class Stage {
     u.uBare.value = bare
     u.uPlum.value = plum
 
-    const m = SunCalc.getMoonPosition(toDate(city.tz, hour), city.center[1], city.center[0])
+    const date = toDate(city.tz, hour)
+    u.uSphere.value.copy(sphereAt(city, hour))
+    this.heavens.setPlanets(date)
+    const m = SunCalc.getMoonPosition(date, city.center[1], city.center[0])
     const moonAltitude = radToDeg(m.altitude)
     u.uMoon.value.copy(direction(radToDeg(m.azimuth) + 180, moonAltitude))
     // 太阳落山后改由月亮投影；月亮也没升起时没有影子
@@ -351,6 +364,7 @@ export class Stage {
     const source = moonlit ? u.uMoon.value : direction(azimuth, Math.max(altitude, 0.5))
     this.sunlight = moonlit ? (moonAltitude > 3 ? 0.45 : 0) : between(-4, 6, altitude)
     u.uNight.value = between(1, -7, altitude)
+    if (u.uNight.value > 0.05 && !this.led) this.heavens.load().then(() => this.wake(), (e) => console.warn('星表没有取到', e))
 
     // 做饭的时辰：日出和日落前后。冬天要取暖，整天都有几家
     u.uHearth.value = Math.max(0.18 + bare * 0.3, between(-9, -2, altitude) * between(18, 9, altitude)) * (1 - u.uNight.value * 0.5)
@@ -371,6 +385,7 @@ export class Stage {
       cloud,
       fire: show === 'fireworks' ? 1 : 0,
       lamps: show === 'lanterns' ? 1 : 0,
+      chart: this.sight ? 1 : 0,
     }
   }
 
@@ -551,7 +566,89 @@ export class Stage {
     }
   }
 
+  /** 观星：站到城边低处，抬头看天。再调用一次回到原来的地方 */
+  gaze(on: boolean) {
+    if (on === (this.sight !== null)) return
+    this.flight = null
+    this.finish()
+    const { camera, controls, uniforms: u } = this
+    if (this.sight) {
+      camera.position.copy(this.sight.home)
+      this.sight = null
+    } else {
+      const home = camera.position.clone()
+      const spot = controls.target.clone().add(direction(this.look + 180, 0).multiplyScalar(2300))
+      let floor = 0
+      for (let d = 0; d < 1200; d += 60) floor = Math.max(floor, this.ground(spot.x + ((controls.target.x - spot.x) * d) / 2300, spot.z + ((controls.target.z - spot.z) * d) / 2300))
+      camera.position.set(spot.x, floor + 130, spot.z)
+      this.sight = { azimuth: this.look, pitch: 0, fov: 0, home }
+      this.zoomSky(0)
+      this.sight.pitch = this.sight.fov * 0.31
+      this.turnSky(0, 0)
+    }
+    this.weather.chart = on ? 1 : 0
+    u.uPicked.value = -1
+    controls.enabled = !on
+    if (!on) controls.update()
+    this.resize()
+    this.wake()
+  }
+
+  /** 观星时转动视线，单位是屏幕像素 */
+  turnSky(dx: number, dy: number) {
+    const { sight } = this
+    if (!sight) return
+    const degrees = sight.fov / this.container.clientHeight
+    sight.azimuth -= (dx * degrees) / Math.max(0.25, Math.cos(degToRad(sight.pitch)))
+    sight.pitch = Math.min(88, Math.max(4, sight.pitch + dy * degrees))
+    this.camera.lookAt(this.camera.position.clone().add(direction(sight.azimuth, sight.pitch)))
+    this.wake()
+  }
+
+  /** 观星时拉近拉远，times 为 0 时回到平常的视野 */
+  zoomSky(times: number) {
+    const { sight } = this
+    if (!sight) return
+    sight.fov = times ? Math.min(85, Math.max(22, sight.fov * times)) : this.camera.aspect < 1 ? 72 : 55
+    this.camera.fov = sight.fov
+    this.camera.updateProjectionMatrix()
+    this.wake()
+  }
+
+  /** 正朝哪里看（度） */
+  get facing() {
+    return this.sight && { azimuth: ((this.sight.azimuth % 360) + 360) % 360, pitch: this.sight.pitch }
+  }
+
+  /** 天上的一点在画面的哪里（像素）；up 是离地平多高的正弦。在身后时返回 null */
+  locateSky(at: THREE.Vector3, horizontal = false): { x: number; y: number; up: number } | null {
+    const dir = at.clone()
+    if (!horizontal) dir.applyMatrix3(this.uniforms.uSphere.value)
+    const up = dir.y
+    const p = dir.multiplyScalar(45_000).add(this.camera.position).applyMatrix4(this.camera.matrixWorldInverse)
+    if (p.z > -1) return null
+    p.applyMatrix4(this.camera.projectionMatrix)
+    return { x: ((p.x + 1) / 2) * this.container.clientWidth, y: ((1 - p.y) / 2) * this.container.clientHeight, up }
+  }
+
+  /** 月亮在哪个方向；沉到地平线下时 y 为负 */
+  get moon(): THREE.Vector3 {
+    return this.uniforms.uMoon.value
+  }
+
+  /** 天色够不够黑，看不看得见星 */
+  get starry() {
+    return this.uniforms.uNight.value > 0.4
+  }
+
+  /** 点亮第几个星官，-1 为不点 */
+  pick(group: number) {
+    this.uniforms.uPicked.value = group
+    this.wake()
+  }
+
   flyTo(view: View) {
+    if (this.sight) return
     this.flight = { from: this.camera.position.clone(), to: this.positionOf(this.clearSight(view)), start: performance.now() }
   }
 
@@ -601,7 +698,7 @@ export class Stage {
       this.uniforms.uDisc.value.set(HALF * 2 * perMetre * 0.23, (height / scale) * 0.84, (height / scale) * 0.045)
     }
     // 竖屏时拉宽视角，避免两侧被裁掉太多
-    this.camera.fov = this.camera.aspect < 1 ? 42 : 28
+    this.camera.fov = this.sight?.fov ?? (this.camera.aspect < 1 ? 42 : 28)
     this.camera.updateProjectionMatrix()
   }
 
@@ -632,6 +729,7 @@ export class Stage {
     u.uFog.value = lerp(u.uFog.value, w.fog, t)
     u.uFire.value = lerp(u.uFire.value, w.fire, t)
     u.uLamps.value = lerp(u.uLamps.value, w.lamps, t)
+    u.uChart.value = lerp(u.uChart.value, w.chart, t)
     this.cloud = lerp(this.cloud, w.cloud, t)
     u.uShadow.value = this.sunlight * (1 - this.cloud * 0.75) // 阴天影子淡
   }
@@ -664,6 +762,12 @@ export class Stage {
       this.onScroll?.(scroll)
       this.uniforms.uTime.value = now / 1000
       if (covered < 1) this.render() // 画面全是另一座城时不用画
+      return
+    }
+    if (this.sight) {
+      this.uniforms.uTime.value = now / 1000
+      this.render()
+      this.onSky?.()
       return
     }
     if (this.flight) {
@@ -711,6 +815,7 @@ export class Stage {
     camera.updateMatrixWorld()
     this.uniforms.uFocus.value.set(this.scroll ? camera.position.dot(this.scroll.axis) : 0, this.scroll ? HALF : 2600, this.controls.target.y)
     this.living.update(this.uniforms.uTime.value)
+    this.heavens.show(this.scroll ? 0 : this.uniforms.uNight.value, this.uniforms.uChart.value)
     this.uniforms.uInverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     if (this.shadowDirty) {
       this.shadowDirty = false

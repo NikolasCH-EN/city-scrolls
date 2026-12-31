@@ -83,6 +83,30 @@ button:disabled {
 .chip {
   @apply shrink-0 rounded-[3px] px-2.5 py-1.5 leading-tight whitespace-nowrap hover:bg-fill aria-pressed:bg-accent aria-pressed:text-on-accent max-md:lang-en:px-1.5 max-md:lang-en:text-[13px];
 }
+/* 天上的星名 */
+.star-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 13px;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  text-shadow: 0 0 5px var(--paper), 0 0 2px var(--paper);
+  transition: opacity 0.3s;
+  &.chief {
+    font-size: 16px;
+    color: var(--ink);
+  }
+  &.planet {
+    font-size: 14px;
+    color: #ffc79a;
+  }
+  &:lang(zh) {
+    writing-mode: vertical-rl;
+  }
+}
 .panel {
   @apply rounded-sm bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.15),0_10px_30px_-10px_rgb(0_0_0/0.4)];
 }
