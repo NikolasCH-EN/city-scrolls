@@ -77,7 +77,7 @@ export class Living {
   private life: Life | null = null
   private fleet: Fleet[] = []
 
-  constructor(private readonly uniforms: Record<string, THREE.IUniform>, scene: THREE.Scene, modest: boolean) {
+  constructor(private readonly uniforms: Record<string, THREE.IUniform>, scene: THREE.Scene, private readonly modest: boolean) {
     const paint = (vertexShader: string, fragmentShader: string) =>
       new THREE.ShaderMaterial({
         vertexShader, fragmentShader, uniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
@@ -93,8 +93,8 @@ export class Living {
       firework: paint(shaders.fireworkVertex, shaders.fireworkFragment),
       lantern: paint(shaders.lanternVertex, shaders.lanternFragment),
     }
-    this.fireworks = new THREE.Mesh(cards(SPARKS * (modest ? 10 : 16)), this.materials.firework)
-    this.lanterns = new THREE.Mesh(cards(modest ? 140 : 260), this.materials.lantern)
+    this.fireworks = new THREE.Mesh(cards(0), this.materials.firework)
+    this.lanterns = new THREE.Mesh(cards(0), this.materials.lantern)
     this.fireworks.frustumCulled = this.lanterns.frustumCulled = false
     this.overlay.add(this.own, this.lanterns, this.fireworks)
     scene.add(this.fleets)
@@ -140,6 +140,10 @@ export class Living {
     this.lanterns.visible = u.uLamps.value * night > 0.01
     if (this.own.children[0]) this.own.children[0].visible = night > 0.02
     for (const birds of rest) birds.visible = night < 0.98
+    // 长卷宽得多，要多放一些
+    const wide = u.uFlat.value > 0.5
+    ;(this.fireworks.geometry as THREE.InstancedBufferGeometry).instanceCount = SPARKS * (wide ? (this.modest ? 18 : 30) : 8)
+    ;(this.lanterns.geometry as THREE.InstancedBufferGeometry).instanceCount = (this.modest ? 140 : 260) * (wide ? 2 : 1)
     if (!life) return
     const { routes, boats } = life
     for (const { pose, trim, boats: list } of this.fleet) {

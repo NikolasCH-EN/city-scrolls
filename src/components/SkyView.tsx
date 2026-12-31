@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useText } from '../i18n'
 import type { SkyMap, Star } from '../scene/sky'
 import type { Stage } from '../scene/stage'
@@ -9,7 +10,7 @@ const REACH = 26 // 点在离星多近才算点中（像素）
 
 interface Props {
   stage: Stage
-  hour: number
+  slot: HTMLElement | null // 窄屏上说明放在控制栏上面，别处放不下
   onClose: () => void
 }
 interface Chosen {
@@ -18,37 +19,50 @@ interface Chosen {
 }
 
 /** 观星：拖动转头，点一颗星看名字。星和连线由 stage 画，这里管星名和操作 */
-export default function SkyView({ stage, hour, onClose }: Props) {
+export default function SkyView({ stage, slot, onClose }: Props) {
   const { lang, t } = useText()
   const [map, setMap] = useState<SkyMap | null>(stage.heavens.map)
   const [failed, setFailed] = useState(false)
   const [round, setRound] = useState(0)
   const [chosen, setChosen] = useState<Chosen | null>(null)
-  const [starry, setStarry] = useState(true)
+  const [sky, setSky] = useState(stage.sky)
   const pad = useRef<HTMLDivElement>(null)
   const names = useRef<HTMLDivElement>(null)
   const compass = useRef<HTMLSpanElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const touches = useRef(new Map<number, { x: number; y: number }>())
   const travelled = useRef(0)
+  const leave = useRef(onClose)
+  leave.current = onClose
 
   useEffect(() => {
     let current = true
     setFailed(false)
     stage.heavens.load().then(
-      (loaded) => current && loaded && setMap(loaded),
+      (loaded) => current && setMap(loaded),
       () => current && setFailed(true),
     )
-    // 别处正在下载时，等它好了再取
-    const timer = setInterval(() => stage.heavens.map && setMap(stage.heavens.map), 400)
     return () => {
       current = false
-      clearInterval(timer)
     }
   }, [stage, round])
 
   useEffect(() => pad.current?.focus({ preventScroll: true }), [])
-  useEffect(() => setStarry(stage.starry), [stage, hour])
+  // 点过别的按钮以后，焦点不在星空上，键盘照样能用
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).matches?.('input, [role=option], [role=listbox]')) return
+      const turns: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }
+      if (turns[e.key]) stage.turnSky(...turns[e.key])
+      else if (e.key === '+' || e.key === '=') stage.zoomSky(0.85)
+      else if (e.key === '-') stage.zoomSky(1.18)
+      else if (e.key === 'Escape') leave.current()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [stage])
   useEffect(() => {
     stage.pick(chosen?.group ?? -1)
   }, [stage, chosen])
@@ -78,7 +92,8 @@ export default function SkyView({ stage, hour, onClose }: Props) {
 
     stage.onSky = () => {
       const taken: [number, number, number, number][] = []
-      const starry = stage.starry
+      const starry = stage.sky === 'starry'
+      setSky(stage.sky)
       for (const item of list) {
         const { element } = item
         const spot = stage.locateSky(item.at(), item.horizontal)
@@ -96,7 +111,7 @@ export default function SkyView({ stage, hour, onClose }: Props) {
       if (facing && compass.current) compass.current.textContent = t.facing(Math.round(facing.azimuth / 45) % 8, Math.round(facing.pitch))
       const mark = chosen && stage.locateSky(chosen.star.at)
       if (ring.current) {
-        ring.current.style.opacity = mark && mark.up > 0 ? '1' : '0'
+        ring.current.style.opacity = starry && mark && mark.up > 0 ? '1' : '0'
         if (mark) ring.current.style.transform = `translate(${mark.x - 14}px, ${mark.y - 14}px)`
       }
     }
@@ -109,7 +124,7 @@ export default function SkyView({ stage, hour, onClose }: Props) {
 
   /** 离点的地方最近的一颗有名字的星，亮星优先 */
   function find(x: number, y: number): Chosen | null {
-    if (!map || !stage.starry) return null
+    if (!map || stage.sky !== 'starry') return null
     let best: { star: Star; index: number; far: number } | null = null
     const consider = (star: Star, index: number) => {
       const spot = stage.locateSky(star.at)
@@ -164,20 +179,12 @@ export default function SkyView({ stage, hour, onClose }: Props) {
         onPointerUp={release}
         onPointerCancel={release}
         onWheel={(e) => stage.zoomSky(Math.exp(e.deltaY * 0.0011))}
-        onKeyDown={(e) => {
-          const turns: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }
-          if (turns[e.key]) stage.turnSky(...turns[e.key])
-          else if (e.key === '+' || e.key === '=') stage.zoomSky(0.85)
-          else if (e.key === '-') stage.zoomSky(1.18)
-          else if (e.key === 'Escape') onClose()
-          else return
-          e.preventDefault()
-        }}
       >
         <div ref={names} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" />
         <div ref={ring} aria-hidden className="pointer-events-none absolute top-0 left-0 size-7 rounded-full border border-accent opacity-0" />
       </div>
-      <section aria-label={t.stars} className="panel absolute top-20 left-6 z-10 w-64 px-4 py-3 max-md:top-24 max-md:left-3 max-md:w-52 max-md:px-3 max-md:py-2 short:top-14">
+      {slot && createPortal(
+      <section aria-label={t.stars} className="panel w-64 px-4 py-3 max-md:w-full max-md:max-w-sm max-md:px-3 max-md:py-2 md:fixed md:top-20 md:left-6 short:top-14! short:py-2">
         <p className="text-sm text-sub">
           <span ref={compass} />
         </p>
@@ -194,7 +201,7 @@ export default function SkyView({ stage, hour, onClose }: Props) {
               <p className="mt-1 text-sm text-sub">{t.magnitude(chosen.star.magnitude.toFixed(1))}</p>
             </>
           ) : (
-            <p className="mt-1 text-sm leading-relaxed">{failed ? t.skyFailed : !starry ? t.skyBright : map ? t.skyHelp : t.skyLoading}</p>
+            <p className="mt-1 text-sm leading-relaxed">{failed ? t.skyFailed : sky !== 'starry' ? (sky === 'bright' ? t.skyBright : t.skyVeiled) : map ? t.skyHelp : t.skyLoading}</p>
           )}
         </div>
         {failed && (
@@ -202,7 +209,8 @@ export default function SkyView({ stage, hour, onClose }: Props) {
             {t.retry}
           </button>
         )}
-      </section>
+      </section>,
+      slot)}
     </>
   )
 }

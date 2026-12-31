@@ -70,16 +70,38 @@ export const period = (hour: number) => `${HOURS[Math.floor(((hour + 1) % 24) / 
 /** 如“酉时 17:48” */
 export const chineseHour = (hour: number) => `${period(hour)} ${formatHour(hour)}`
 
-const DAYS = [...'一二三四五六七八九十']
-/** 当地日期的农历写法，如“丙午年冬月二十” */
-export function lunarDate(tz: string, hour: number): string {
-  const parts = new Intl.DateTimeFormat('zh-u-ca-chinese', { timeZone: tz, year: 'numeric', month: 'long', day: 'numeric' }).formatToParts(toDate(tz, hour))
+/** 当地日期的年、月、日 */
+export function gregorianOf(tz: string, hour: number): [year: number, month: number, day: number] {
+  const parts = formatOf(tz).formatToParts(toDate(tz, hour))
+  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value)
+  return [get('year'), get('month'), get('day')]
+}
+
+/** 浏览器自带的农历在朔日贴近半夜时会差一天，2026–2035 年间只有这两个正月，按香港天文台的历表改正 */
+const MENDED = [
+  { from: Date.UTC(2027, 1, 6), days: 30, year: '丁未' },
+  { from: Date.UTC(2030, 1, 3), days: 29, year: '庚戌' },
+]
+/** 当地日期的农历：干支年、月、日 */
+export function lunarOf(tz: string, hour: number): { year: string; month: string; day: number } {
+  const [y, m, d] = gregorianOf(tz, hour)
+  const today = Date.UTC(y, m - 1, d)
+  if (today === Date.UTC(2030, 1, 2)) return { year: '己酉', month: '腊月', day: 30 }
+  for (const { from, days, year } of MENDED) {
+    const day = (today - from) / (24 * HOUR) + 1
+    if (day >= 1 && day <= days) return { year, month: '正月', day }
+  }
+  const parts = new Intl.DateTimeFormat('zh-u-ca-chinese-nu-latn', { timeZone: tz, year: 'numeric', month: 'long', day: 'numeric' }).formatToParts(toDate(tz, hour))
   const get = (type: string) => parts.find((p) => (p.type as string) === type)?.value ?? ''
-  const day = parseInt(get('day'))
-  const name = Number.isNaN(day)
-    ? get('day')
-    : day === 20 ? '二十' : day === 30 ? '三十' : `${['初', '十', '廿'][Math.floor((day - 1) / 10)]}${DAYS[(day - 1) % 10]}`
-  return `${get('yearName')}年${get('month')}${name}`
+  return { year: get('yearName'), month: get('month'), day: parseInt(get('day')) }
+}
+
+const DAYS = [...'一二三四五六七八九十']
+/** 农历写法，如“丙午年冬月二十” */
+export function lunarDate(tz: string, hour: number): string {
+  const { year, month, day } = lunarOf(tz, hour)
+  const name = day === 20 ? '二十' : day === 30 ? '三十' : `${['初', '十', '廿'][Math.floor((day - 1) / 10)]}${DAYS[(day - 1) % 10]}`
+  return `${year}年${month}${name}`
 }
 
 export function formatHour(hour: number): string {

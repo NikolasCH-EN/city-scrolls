@@ -60,6 +60,8 @@ export default function App() {
   const [touring, setTouring] = useState(false)
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
   const [gazing, setGazing] = useState(false) // 观星
+  const borrowed = useRef<{ sky: Sky | null; chosen: typeof chosen | undefined }>({ sky: null, chosen: undefined }) // 为了看星改过的天气和时刻，退出时还回去
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const [pair, setPair] = useState<Pair | null>(null)
   const [choosing, setChoosing] = useState(false) // 正在挑另一座城
   const [brush, setBrush] = useState<'drawing' | 'signing' | null>(null) // 落笔成画：先作画，再题款盖印
@@ -124,14 +126,15 @@ export default function App() {
     const paint = panel !== 'check' && !calm()
     stage
       .load(next, paint, () => {
-        const { current } = latest
         flushSync(() => {
           setCity(next)
           setBare(null)
           setGazing(false)
+          giveBack()
           stage.gaze(false)
           setBrush(paint ? 'drawing' : null)
         })
+        const { current } = latest // 观星借用的时刻已经还回去
         return momentsOf(next).find((m) => m.id === current) ?? viewAt(next, typeof current === 'number' ? current : localHour(next.tz))
       })
       .then(
@@ -190,6 +193,13 @@ export default function App() {
     dissolve(() => setChosen(moment?.id ?? null))
     stage?.flyTo(moment ?? viewAt(city, localHour(city.tz)))
   }
+  /** 观星时借用的天气和时刻，用户没再动过就恢复原样 */
+  function giveBack() {
+    const { sky: before, chosen: when } = borrowed.current
+    if (before !== null) setSky((now) => (now === 'clear' ? before : now))
+    if (when !== undefined) setChosen((now) => (now === 'night' ? when : now))
+    borrowed.current = { sky: null, chosen: undefined }
+  }
   function gaze(on: boolean) {
     if (!stage || on === gazing) return
     setTurning(false)
@@ -199,9 +209,16 @@ export default function App() {
       stage.gaze(on)
       setGazing(on)
       if (on) {
-        if (atmosphere && atmosphere.kind !== 'clear') setSky('clear') // 雨雪雾天看不见星
-        if (sunAt(city, hour).altitude > -9) setChosen('night')
-      }
+        borrowed.current = { sky: null, chosen: undefined }
+        if (atmosphere && atmosphere.kind !== 'clear') { // 雨雪雾天看不见星
+          borrowed.current.sky = sky
+          setSky('clear')
+        }
+        if (sunAt(city, hour).altitude > -9) {
+          borrowed.current.chosen = chosen
+          setChosen('night')
+        }
+      } else giveBack()
     })
   }
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
@@ -267,7 +284,7 @@ export default function App() {
           />
         )}
 
-        {gazing && stage && <SkyView stage={stage} hour={hour} onClose={() => gaze(false)} />}
+        {gazing && stage && <SkyView stage={stage} slot={slot} onClose={() => gaze(false)} />}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
@@ -325,6 +342,7 @@ export default function App() {
             disabled={!drawable}
             title={t.handscrollHint}
             onClick={() => {
+              if (gazing) giveBack()
               setGazing(false)
               stage?.gaze(false)
               setTurning(false)
@@ -405,7 +423,8 @@ export default function App() {
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-md:inset-x-2 max-md:bottom-11 short:bottom-6">
+        <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-md:inset-x-2 max-md:bottom-12 short:bottom-6">
+          <div ref={setSlot} className="contents" />
           {(broken || failed) && (
             <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
               {broken ? t[broken] : t.loadFailed(cityName(failed!, lang))}
@@ -476,8 +495,11 @@ export default function App() {
             onSeason={(next) => next !== season && dissolve(() => setSeason(next))}
             show={show}
             onShow={(next) => {
-              setFestive(next)
-              if (next && sunAt(city, hour).altitude > -5) pickMoment(moments.find((m) => m.id === 'night')!) // 天亮着看不见，直接入夜
+              const today = festivalOf(city.tz)
+              const hidden = sunAt(city, hour).altitude > -5 // 天亮着看不见，直接入夜
+              const wanted = next ?? (hidden ? show : null)
+              setFestive(wanted === today ? 'live' : wanted) // 和节日一致就交还给日历，过完节自己停
+              if (wanted && hidden) pickMoment(moments.find((m) => m.id === 'night')!)
             }}
             moments={moments}
             moment={typeof chosen === 'number' ? null : (chosen ?? 'live')}
@@ -487,7 +509,7 @@ export default function App() {
           />
         </div>
 
-        <p className="absolute right-2 bottom-1.5 max-w-full bg-surface/75 px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline">
+        <p className="absolute right-2 bottom-1.5 max-w-full bg-surface/75 short:max-w-[calc(100%-1rem)] short:truncate px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline">
           <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>{' '}
           <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}

@@ -39,7 +39,14 @@ const PAINTING = 7000 // 落笔成画要多久
 const IDLE_INTERVAL = 30 // 镜头不动时只有水和云在慢慢动，约 30 帧就够，省电
 
 // 靠左行驶的国家和地区，按时区认
-const KEEP_LEFT = /^(Australia|Europe\/(London|Dublin|Malta|Jersey|Guernsey|Isle_of_Man)|Pacific\/(Auckland|Fiji)|Africa\/(Johannesburg|Nairobi|Harare|Kampala|Dar_es_Salaam|Lusaka|Maputo|Windhoek|Gaborone)|Asia\/(Tokyo|Hong_Kong|Macau|Singapore|Kuala_Lumpur|Kuching|Bangkok|Jakarta|Makassar|Kolkata|Calcutta|Colombo|Dhaka|Karachi|Kathmandu|Thimphu|Brunei|Nicosia)|Indian\/)/
+const KEEP_LEFT = new RegExp(
+  `^(${[
+    'Australia/.*', 'Europe/(London|Dublin|Malta|Jersey|Guernsey|Isle_of_Man|Nicosia)', 'Pacific/(Auckland|Chatham|Fiji|Apia|Tongatapu|Guadalcanal|Port_Moresby|Bougainville|Tarawa|Nauru|Funafuti|Rarotonga|Niue|Norfolk|Pitcairn)',
+    'Africa/(Johannesburg|Nairobi|Harare|Kampala|Dar_es_Salaam|Lusaka|Maputo|Windhoek|Gaborone|Blantyre|Maseru|Mbabane)', 'Indian/(Mauritius|Mahe|Maldives|Christmas|Cocos)', 'Atlantic/(Bermuda|Stanley|St_Helena)',
+    'Asia/(Tokyo|Hong_Kong|Macau|Singapore|Kuala_Lumpur|Kuching|Bangkok|Jakarta|Pontianak|Makassar|Jayapura|Dili|Kolkata|Calcutta|Colombo|Dhaka|Karachi|Kathmandu|Katmandu|Thimphu|Brunei|Nicosia|Famagusta)',
+    'America/(Jamaica|Barbados|Port_of_Spain|Nassau|Guyana|Paramaribo|Antigua|Dominica|Grenada|St_Kitts|St_Lucia|St_Vincent|Anguilla|Montserrat|Tortola|St_Thomas|Cayman|Grand_Turk)',
+  ].join('|')})$`,
+)
 
 const direction = (azimuth: number, altitude: number) => {
   const [a, h] = [degToRad(azimuth), degToRad(altitude)]
@@ -636,9 +643,11 @@ export class Stage {
     return this.uniforms.uMoon.value
   }
 
-  /** 天色够不够黑，看不看得见星 */
-  get starry() {
-    return this.uniforms.uNight.value > 0.4
+  /** 看不看得见星；看不见时是因为天亮还是天气 */
+  get sky(): 'starry' | 'bright' | 'veiled' {
+    const { uNight, uRain, uSnow, uFog } = this.uniforms
+    if (uNight.value <= 0.4) return 'bright'
+    return Math.max(uRain.value, uSnow.value, uFog.value) > 0.35 ? 'veiled' : 'starry'
   }
 
   /** 点亮第几个星官，-1 为不点 */
@@ -813,7 +822,7 @@ export class Stage {
   private render() {
     const camera = this.scroll?.camera ?? this.camera
     camera.updateMatrixWorld()
-    this.uniforms.uFocus.value.set(this.scroll ? camera.position.dot(this.scroll.axis) : 0, this.scroll ? HALF : 2600, this.controls.target.y)
+    this.uniforms.uFocus.value.set(this.led ? 1 : 0, this.scroll ? SPAN : 2600, this.controls.target.y)
     this.living.update(this.uniforms.uTime.value)
     this.heavens.show(this.scroll ? 0 : this.uniforms.uNight.value, this.uniforms.uChart.value)
     this.uniforms.uInverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)

@@ -10,7 +10,7 @@ export class Heavens {
   private readonly points: THREE.ShaderMaterial
   private readonly strokes: THREE.ShaderMaterial
   private readonly wanderers: THREE.Points
-  private loading = false
+  private loading: Promise<SkyMap> | null = null
 
   constructor(uniforms: Record<string, THREE.IUniform>) {
     const material = (vertexShader: string, fragmentShader: string) =>
@@ -34,39 +34,39 @@ export class Heavens {
   }
 
   /** 星表用到时才下载 */
-  async load(): Promise<SkyMap | null> {
-    if (this.map || this.loading) return this.map
-    this.loading = true
-    try {
-      const map = await loadSky()
-      const member = new Set(map.groups.flatMap((g) => g.lines.flat()))
-      const stars = new THREE.Points(this.dots(map.stars, (i) => (member.has(i) ? 1 : 0)), this.points)
-      const [from, to, which]: number[][] = [[], [], []]
-      map.groups.forEach((g, id) => {
-        for (const line of g.lines)
-          line.slice(1).forEach((b, i) => {
-            if (b === line[i]) return
-            from.push(...map.stars[line[i]].at.toArray())
-            to.push(...map.stars[b].at.toArray())
-            which.push(id, g.mansion < 0 ? 0 : 1)
-          })
-      })
-      const card = new THREE.PlaneGeometry(2, 2)
-      const geometry = new THREE.InstancedBufferGeometry()
-      geometry.index = card.index
-      geometry.setAttribute('position', card.getAttribute('position'))
-      geometry.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(from), 3))
-      geometry.setAttribute('to', new THREE.InstancedBufferAttribute(new Float32Array(to), 3))
-      geometry.setAttribute('which', new THREE.InstancedBufferAttribute(new Float32Array(which), 2))
-      const lines = new THREE.Mesh(geometry, this.strokes)
-      stars.frustumCulled = lines.frustumCulled = false
-      lines.name = 'lines'
-      this.group.add(lines, stars)
-      this.map = map
-    } finally {
-      this.loading = false
-    }
-    return this.map
+  load(): Promise<SkyMap> {
+    if (this.map) return Promise.resolve(this.map)
+    this.loading ??= this.build().finally(() => (this.loading = null))
+    return this.loading
+  }
+
+  private async build(): Promise<SkyMap> {
+    const map = await loadSky()
+    const member = new Set(map.groups.flatMap((g) => g.lines.flat()))
+    const stars = new THREE.Points(this.dots(map.stars, (i) => (member.has(i) ? 1 : 0)), this.points)
+    const [from, to, which]: number[][] = [[], [], []]
+    map.groups.forEach((g, id) => {
+      for (const line of g.lines)
+        line.slice(1).forEach((b, i) => {
+          if (b === line[i]) return
+          from.push(...map.stars[line[i]].at.toArray())
+          to.push(...map.stars[b].at.toArray())
+          which.push(id, g.mansion < 0 ? 0 : 1)
+        })
+    })
+    const card = new THREE.PlaneGeometry(2, 2)
+    const geometry = new THREE.InstancedBufferGeometry()
+    geometry.index = card.index
+    geometry.setAttribute('position', card.getAttribute('position'))
+    geometry.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(from), 3))
+    geometry.setAttribute('to', new THREE.InstancedBufferAttribute(new Float32Array(to), 3))
+    geometry.setAttribute('which', new THREE.InstancedBufferAttribute(new Float32Array(which), 2))
+    const lines = new THREE.Mesh(geometry, this.strokes)
+    stars.frustumCulled = lines.frustumCulled = false
+    lines.name = 'lines'
+    this.group.add(lines, stars)
+    this.map = map
+    return map
   }
 
   setPlanets(date: Date) {

@@ -36,7 +36,7 @@ float shown(float dist, float slack, float soft){
 `
 const place = /* glsl */ `${common}${mist}
 uniform sampler2D uInfo;
-uniform vec3 uFocus; // 烟花天灯放在哪一带：中心、宽度、地面高度
+uniform vec3 uFocus; // 烟花天灯：第几座城、铺开多宽、地面高度
 /** 一米在画面上是多少像素 */
 float perMetre(float dist){ return projectionMatrix[1][1] * float(textureSize(uInfo, 0).y) * .5 / (uFlat > .5 ? 1. : dist); }
 /** 面向镜头的小片 */
@@ -46,10 +46,9 @@ vec4 facing(vec3 at, vec2 size){
   return projectionMatrix * viewMatrix * vec4(at + right * position.x * size.x + up * position.y * size.y, 1.);
 }
 const vec4 NOWHERE = vec4(2., 2., 2., 1.);
-/** 长卷里沿画卷方向铺开，走到哪里都有；平时围着市中心 */
+/** 长卷里沿整幅画铺开，平时围着市中心 */
 vec3 spread(float share, float across, float near, float far){
-  float along = share * uFocus.y;
-  along = uFocus.x + mod(along - uFocus.x + uFocus.y * .5, uFocus.y) - uFocus.y * .5;
+  float along = (share - .5) * uFocus.y;
   if (uFlat > .5) return uAxis * along + normalize(vec3(uGaze.x, 0., uGaze.z)) * mix(near, far, across);
   return vec3(along, 0., (across - .5) * uFocus.y);
 }
@@ -178,9 +177,9 @@ out vec2 vUv; out float vDist, vGlow; flat out float vFlash; flat out vec3 vTone
 void main(){
   const float COUNT = 90.;
   float slot = float(gl_InstanceID / 91), i = float(gl_InstanceID % 91);
-  float period = 4.6 + hash(vec2(slot, 1.)) * 3., clock = uTime + slot * 1.73 + 60.;
+  float period = 4.6 + hash(vec2(slot, 1.)) * 3., clock = uTime + slot * 1.73 + 60. + uFocus.x * 2.9;
   float round_ = floor(clock / period), age = clock - round_ * period;
-  vec2 key = vec2(slot * 1.37 + 3., mod(round_, 97.) * .73);
+  vec2 key = vec2(slot * 1.37 + 3. + uFocus.x * 41.7, mod(round_, 97.) * .73);
   vec3 at = spread(fract(slot * .618 + round_ * .382 + hash(key) * .12), hash(key + 11.), -900., 900.); // 先后几朵错开放
   at.y = uFocus.z + mix(340., 700., hash(key + 5.));
   float kind = hash(key + 23.), size = mix(120., 230., hash(key + 29.)), pick = hash(key + 37.);
@@ -214,7 +213,6 @@ void main(){
     vTone = mix(vTone, vec3(1), smoothstep(.35, 0., a) * .7);
   }
   vGlow *= uFire * uNight * uCity * (1. - uFog * .6);
-  if (uFlat < .5 && slot > 7.5) vGlow = 0.;
   vDist = depthOf(at);
   if (vGlow < .01) { gl_Position = NOWHERE; return; }
   if (vFlash > .5) { gl_Position = facing(at, vec2(size * 1.9)); return; }
@@ -249,7 +247,7 @@ void main(){
   vSeed = hash(vec2(i, 3.7));
   const float SKY = 1000.;
   float climbed = mod(hash(vec2(i, 9.1)) * SKY + uTime * mix(7., 14., vSeed), SKY);
-  vec3 at = spread(hash(vec2(i * .37, 5.3)), hash(vec2(i * .37, 16.3)), -1500., 1500.);
+  vec3 at = spread(hash(vec2(i * .37, 5.3 + uFocus.x * 7.)), hash(vec2(i * .37, 16.3 + uFocus.x * 7.)), -1500., 1500.);
   at.xz += vec2(climbed * .1 + sin(climbed * .013 + vSeed * 40.) * 30., cos(climbed * .011 + vSeed * 70.) * 30.);
   at.y = uFocus.z + 20. + climbed;
   vDist = depthOf(at);
