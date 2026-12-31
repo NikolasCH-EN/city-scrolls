@@ -17,6 +17,7 @@ import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } f
 import { pairData, posterData } from './poster/data'
 import type { Stats } from './scene/buildings'
 import { interfaceColors, staged, type Sky } from './scene/look'
+import { termOf, type Season } from './scene/season'
 import { Stage } from './scene/stage'
 import { STYLES, type Style } from './scene/styles'
 import { chineseHour, formatHour, localHour } from './scene/sun'
@@ -49,6 +50,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [style, setStyle] = useState(STYLES[0])
   const [sky, setSky] = useState<Sky>('live')
+  const [season, setSeason] = useState<Season>('live')
   const [chosen, setChosen] = useState<Moment['id'] | number | null>(null) // 数字是自己拖出来的钟点，null 表示与当地时间同步
   const [panel, setPanel] = useState<Panel>(location.hash === '#check' ? 'check' : null) // 网址末尾加 #check 直接打开检测页
   const [turning, setTurning] = useState(false)
@@ -107,7 +109,7 @@ export default function App() {
     }
   }, [])
 
-  useLayoutEffect(() => stage?.setScene({ city, style, hour, atmosphere }), [stage, city, style, hour, atmosphere])
+  useLayoutEffect(() => stage?.setScene({ city, style, hour, atmosphere, season }), [stage, city, style, hour, atmosphere, season, today])
 
   function show(next: City) {
     if (!stage) return
@@ -195,9 +197,9 @@ export default function App() {
   const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
   const poster = () => {
     const live = sky === 'live' && Boolean(w || (pair?.stage && pairWeather))
-    const own = posterData({ lang, city, hour, weather: sky === 'live' && w ? w : null, live, style, estimated, colors })
+    const own = posterData({ lang, city, hour, season, weather: sky === 'live' && w ? w : null, live, style, estimated, colors })
     if (!pair?.stage) return own
-    const other = posterData({ lang, city: pair.city, hour: pairHour, weather: null, live, style, estimated, colors })
+    const other = posterData({ lang, city: pair.city, hour: pairHour, season, weather: null, live, style, estimated, colors })
     return pairData(lang, [city, own], [pair.city, other])
   }
   const separate = () => {
@@ -217,7 +219,7 @@ export default function App() {
             <Partner
               key={`${pair.city.center} ${pair.round}`}
               lead={stage}
-              scene={{ city: pair.city, style, hour: pairHour, atmosphere: pairAtmosphere }}
+              scene={{ city: pair.city, style, hour: pairHour, atmosphere: pairAtmosphere, season }}
               bare={bare ?? 0}
               onReady={(ready, drawn) => setPair((p) => p && { ...p, stage: ready, stats: drawn })}
               onFailed={() => setPair((p) => p && { ...p, stage: null, failed: true })}
@@ -252,6 +254,7 @@ export default function App() {
           <div className="mt-1 grid gap-2 text-[17px] leading-tight tracking-[0.16em] whitespace-nowrap max-md:text-[15px] lang-en:tracking-[0.04em]">
             {lang === 'en' && place !== city.name && <p>{place}</p>}
             <p>{(lang === 'zh' ? chineseHour : formatHour)(hour)}</p>
+            {season === 'live' && <p>{t.termNow(t.terms[termOf(city).index])}</p>}
             {weatherText && <p>{weatherText}</p>}
           </div>
           <div aria-hidden className={`mt-1.5 grid grid-flow-col items-start gap-2 [text-shadow:none] short:hidden ${city.name.length > 5 ? 'max-md:hidden' : ''}`}>
@@ -440,6 +443,8 @@ export default function App() {
             onStyle={(next: Style) => next !== style && dissolve(() => setStyle(next))}
             sky={sky}
             onSky={setSky}
+            season={season}
+            onSeason={(next) => next !== season && dissolve(() => setSeason(next))}
             moments={moments}
             moment={typeof chosen === 'number' ? null : (chosen ?? 'live')}
             onMoment={pickMoment}

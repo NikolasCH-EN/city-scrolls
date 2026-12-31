@@ -10,6 +10,7 @@ import { between, tintAt } from './look'
 import { Quality } from './quality'
 import { tuningOf, type Tuning } from '../sound/tuning'
 import * as shaders from './shaders'
+import { foliageOf, type Season } from './season'
 import { STYLES, type Style } from './styles'
 import { sunAt, toDate } from './sun'
 import { heightAt, terrainMesh } from './terrain'
@@ -21,6 +22,7 @@ export interface Scene {
   style: Style
   hour: number
   atmosphere: Atmosphere | null
+  season: Season
 }
 
 THREE.ColorManagement.enabled = false // 颜料按屏幕颜色直接调，不做线性空间换算
@@ -53,7 +55,8 @@ const makeUniforms = () => ({
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) },
   uShadowMatrix: { value: new THREE.Matrix4() }, uShadowMap: { value: null as THREE.Texture | null },
   uMist: color(), uSkyTop: color(), uLight: color(), uShade: color(), uSilk: color(), uOchre: color(),
-  uGreen: color(), uBlue: color(), uWater: color(), uInk: color(), uGold: color(), uSunColor: color(), uWhite: color(), uRed: color(),
+  uGreen: color(), uBlue: color(), uWater: color(), uInk: color(), uGold: color(), uSunColor: color(), uWhite: color(), uRed: color(), uPetal: color(), uMaple: color(),
+  uBloom: { value: 0 }, uFresh: { value: 0 }, uAutumn: { value: 0 }, uBare: { value: 0 }, uPlum: { value: 0 },
   uMode: { value: 0 }, uStroke: { value: 1 }, uRipple: { value: 0 }, uLine: { value: 1 }, uDry: { value: 0 },
   uMistGain: { value: 1 }, uCloud: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFog: { value: 0 },
   uNoise: { value: noiseTexture() },
@@ -67,7 +70,7 @@ const makeUniforms = () => ({
 })
 const PAINT = {
   uMist: 'mist', uSkyTop: 'sky', uLight: 'light', uShade: 'shade', uSilk: 'silk', uOchre: 'ochre', uGreen: 'green', uBlue: 'blue',
-  uWater: 'water', uInk: 'ink', uGold: 'gold', uSunColor: 'sun', uWhite: 'white', uRed: 'red',
+  uWater: 'water', uInk: 'ink', uGold: 'gold', uSunColor: 'sun', uWhite: 'white', uRed: 'red', uPetal: 'petal', uMaple: 'maple',
 } as const
 
 function maskTexture(image: ImageBitmap) {
@@ -306,7 +309,7 @@ export class Stage {
   }
 
   /** 时间、风格、天气。重复调用没有额外开销 */
-  setScene({ city, style, hour, atmosphere }: Scene) {
+  setScene({ city, style, hour, atmosphere, season }: Scene) {
     const { uniforms: u } = this
     this.look = city.look
     this.tuning = tuningOf(city)
@@ -321,6 +324,12 @@ export class Stage {
     u.uDry.value = brush.dry
     u.uMistGain.value = brush.mist
     u.uCloud.value = brush.cloud
+    const { bloom, fresh, autumn, bare, plum } = foliageOf(city, season)
+    u.uBloom.value = bloom
+    u.uFresh.value = fresh
+    u.uAutumn.value = autumn
+    u.uBare.value = bare
+    u.uPlum.value = plum
 
     const m = SunCalc.getMoonPosition(toDate(city.tz, hour), city.center[1], city.center[0])
     const moonAltitude = radToDeg(m.altitude)

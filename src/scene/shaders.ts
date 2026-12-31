@@ -10,6 +10,8 @@ uniform int uMode; // 风格，顺序见 styles.ts
 uniform vec3 uWhite, uRed;
 uniform float uStroke, uRipple, uLine, uDry, uMistGain, uCloud;
 uniform float uRain, uSnow, uFog; // 天气，0~1
+uniform float uBloom, uFresh, uAutumn, uBare, uPlum; // 草木，见 season.ts
+uniform vec3 uPetal, uMaple;
 uniform float uScale; // 画面高度相对 900 像素的倍数，纸纹和雨雪的大小随它变
 uniform sampler2D uNoise;
 uniform float uFlat; // 1 表示横向长卷的平行投影
@@ -106,9 +108,15 @@ void main(){
   mask.b *= smoothstep(.15, .7, uCity);
   vec3 land = mix(uSilk, uOchre, .35 * patchy);
   land = mix(land, mix(uOchre, uGreen, smoothstep(.35, .6, patchy)), (1. - uCity) * .4 * inside); // 没有了街巷，平地上长出草木
-  land = mix(land, uGreen, smoothstep(70., 260., rise + slope * 260.) * .92);
+  // 草木随季节变色：一片片地红，一片片地谢
+  float grove = fbm(vWorld.xz * .0045 + 31.), copse = noise(vWorld.xz * .021 + 5.);
+  vec3 green = mix(uGreen, uSilk, uFresh * .16);
+  green = mix(green, mix(uMaple, uOchre, smoothstep(.35, .7, copse)), uAutumn * smoothstep(.36, .62, grove) * .78);
+  green = mix(green, mix(uOchre, uSilk, .45), uBare * smoothstep(.3, .65, grove) * .5);
+  vec3 wooded = mix(green, uPetal, uBloom * smoothstep(.5, .66, copse * .5 + grove * .55) * (uMode == 4 ? .2 : .6));
+  land = mix(land, green, smoothstep(70., 260., rise + slope * 260.) * .92);
   land = mix(land, uBlue, smoothstep(330., 620., rise + slope * 160.) * .95);
-  land = mix(land, mix(uGreen, uBlue, smoothstep(.45, .7, patchy)), mask.g * .62);
+  land = mix(land, mix(wooded, uBlue, smoothstep(.45, .7, patchy) * (1. - max(uAutumn, uBloom) * .6)), mask.g * .62);
   // 画不下的矮房子：远看是一片片屋顶，背光一侧压一道影子
   float roof = roofs(mask.r) * inside * smoothstep(.45, .95, uCity);
   float shaded = max(roofs(texture(uNear, (vWorld.xz + normalize(uSun.xz + 1e-4) * 6.) / uNearHalf * .5 + .5).r) * inside * smoothstep(.45, .95, uCity) - roof, 0.);
@@ -246,13 +254,49 @@ void main(){
 `
 
 export const treeFragment = /* glsl */ `${common}
-uniform vec3 uSilk, uGreen, uBlue, uInk;
+uniform vec3 uSilk, uOchre, uGreen, uBlue, uInk;
 in vec2 vUv; in vec3 vWorld; in float vSeed;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outInfo;
+
+/** 到线段 ab 的距离 */
+float stick(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return distance(p, a + d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
+
+/** 落了叶的树：主干上斜出几根枝条，枝上再分一叉 */
+float twigs(vec2 p, float px){
+  float thin = max(.011, px * .36);
+  float d = stick(p, vec2(0), vec2((vSeed - .5) * .1, .62)) - max(.02, thin);
+  for (int i = 0; i < (px > .05 ? 3 : 6); i++) { // 远处的小树少画几根，免得糊成墨团
+    float f = float(i), side = mod(f, 2.) * 2. - 1., high = .2 + f * .075;
+    vec2 a = vec2((vSeed - .5) * .1 * high / .62, high);
+    vec2 b = a + vec2(side * (.34 - f * .025), .3 + fract(vSeed * 31. + f * .37) * .12);
+    vec2 m = mix(a, b, .5);
+    d = min(d, min(stick(p, a, b), stick(p, m, m + vec2(side * .04, .24))) - thin);
+  }
+  return d;
+}
+
 void main(){
-  // 几团墨点叠成一棵树
   vec2 p = vUv - vec2(.5, 0.);
+  float px = fwidth(vUv.x), kind = fract(vSeed * 17.31), luck = fract(vSeed * 91.7);
+  bool plum = luck < .16 * uPlum, bare = kind < .74 * uBare || plum;
+  float small = smoothstep(.018, .075, px);
+  if (bare) {
+    if (!plum && fract(vSeed * 53.9) < small * .5) discard;
+    float d = twigs(p, px), bud = 1.;
+    if (plum) for (int i = 0; i < 9; i++) { // 梅花：疏疏落落点在枝上
+      float f = float(i), side = mod(f, 2.) * 2. - 1.;
+      bud = min(bud, distance(p, vec2(side * (.06 + fract(vSeed * 13. + f * .29) * .27), .36 + fract(vSeed * 7. + f * .41) * .5)) - max(.05, px * .6));
+    }
+    if (min(d, bud) > 0.) discard;
+    float lit = sunlight(vWorld, vec3(0, 1, 0));
+    vec3 color = bud < 0. ? wash(mix(uPetal, uRed, .55 + luck), lit) : wash(mix(mix(uInk, uOchre, .3), uSilk, .2 + small * .45), lit);
+    color = snowed(color, vWorld, .5 + vUv.y * .2, lit);
+    outColor = vec4(color, 1.);
+    outInfo = vec4(0., 1., 0., depthOf(vWorld));
+    return;
+  }
+  // 几团墨点叠成一棵树
   float crown = 9.;
   for (int i = 0; i < 4; i++) {
     float a = float(i) * 2.1 + vSeed * 9.;
@@ -262,7 +306,10 @@ void main(){
   float trunk = max(abs(p.x + sin(p.y * 6. + vSeed * 6.) * .03) - .025, p.y - .6);
   if (min(crown, trunk) > 0.) discard;
   float lit = sunlight(vWorld, vec3(0, 1, 0));
-  vec3 leaf = mix(uGreen, uBlue, vSeed * .6) * mix(.72, 1.08, smoothstep(.25, .9, vUv.y));
+  vec3 leaf = mix(mix(uGreen, uBlue, vSeed * .6), uSilk, uFresh * .2);
+  if (kind < .85 * uAutumn) leaf = mix(uMaple, mix(uOchre, uGold, .6), smoothstep(.35, .75, luck));
+  if (luck < .68 * uBloom) leaf = mix(uPetal, uWhite, fract(luck * 37.) * .5);
+  leaf *= mix(.72, 1.08, smoothstep(.25, .9, vUv.y));
   vec3 color = crown < 0. ? wash(leaf, lit) : uInk;
   if (crown < 0.) color = snowed(color, vWorld, .45 + vUv.y * .45, lit);
   color = mix(color, uInk, smoothstep(-.035, 0., crown) * step(crown, 0.) * .4);
@@ -316,7 +363,7 @@ uniform vec2 uOrigin; // 长卷里当前画面左下角在整幅画上的像素�
 uniform vec3 uAxis; uniform float uEnd; // 长卷的方向和半长
 uniform float uMetre; // 长卷上一米是多少像素
 uniform vec2 uJoint; // 双城合璧的接缝在哪里（米），第二个数为 1 才有
-uniform vec3 uGreen, uBlue;
+uniform vec3 uGreen, uBlue, uOchre;
 uniform vec3 uDisc; // 长卷上的日月：位置（像素）和半径
 uniform float uDraw; // 落笔成画的进度，1 是画完了
 in vec2 vUv; in vec3 vRay; in vec3 vFrom;
@@ -356,6 +403,21 @@ vec3 weather(vec3 color, vec2 px){
       float thin = smoothstep(.95, .3, abs(fract(p.x / 9.) * 9. - 4.5) * size);
       color = mix(color, pen, here * streak * thin * (.2 + .08 * float(i)) * min(1., uRain * 1.6));
     }
+  }
+  // 落花和落叶：疏疏几片，边飘边翻
+  float fallen = max(uBloom, uAutumn) * (1. - max(uRain, uSnow));
+  if (fallen > .05) for (int i = 0; i < 2; i++) {
+    float f = float(i), size = 150. + f * 90.;
+    vec2 p = px / size + vec2(uTime * -.05 + sin(uTime * .5 + f * 2.) * .12, uTime * (.17 - f * .04)) + f * 19.7;
+    vec2 id = floor(p);
+    if (hash(id + 51.) > .34 * fallen) continue;
+    vec2 q = (fract(p) - .5 - (vec2(hash(id + 7.), hash(id + 31.)) - .5) * .6) * size;
+    float a = uTime * (.6 + hash(id)) + hash(id + 3.) * 6.3;
+    q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
+    float r = 3.4 + f * 1.2, flip = .35 + .5 * abs(sin(uTime * 1.1 + hash(id + 9.) * 6.3));
+    float d = length(vec2(q.x, q.y / flip)) - r * (1. - .35 * abs(q.x) / r);
+    vec3 tone = uBloom > uAutumn ? uPetal : mix(uMaple, uOchre, hash(id + 13.));
+    color = mix(color, mix(tone, uInk, .12), smoothstep(1., -.6, d) * .8 * (1. - uNight * .6));
   }
   if (uSnow > .01) {
     vec3 flake = uMode == 4 ? uGold : vec3(1);

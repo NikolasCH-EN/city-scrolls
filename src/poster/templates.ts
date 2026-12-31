@@ -136,7 +136,7 @@ const scroll: Template = {
     let end = 0
     onPicture(ctx, d, () => {
       end = write(ctx, d.title, x + w - 150, y + 90, 190, 1100)
-      const notes = [d.english && d.subtitle, d.when.vertical, d.weather?.vertical].filter((s) => typeof s === 'string')
+      const notes = [d.english && d.subtitle, d.when.vertical, d.term?.vertical, d.weather?.vertical].filter((s) => typeof s === 'string')
       notes.forEach((text, i) => write(ctx, text, x + w - 310 - i * 80, y + 100, 52, 1000))
     })
     end = seal(ctx, d.seals[0], x + w - 150, end + 36, 66, d.colors.onPicture)
@@ -156,16 +156,17 @@ const album: Template = {
     fill(ctx, PAPER, 100, 100, 3000, 1800)
     ctx.drawImage(picture, 160, 160)
     // 右页：界栏里竖排题记
-    const lines = [d.title, d.subtitle, d.when.vertical, d.coords.vertical, d.weather?.vertical ?? '', d.style.vertical].filter(Boolean)
+    const lines = [d.title, d.subtitle, d.when.vertical, d.term?.vertical ?? '', d.coords.vertical, d.weather?.vertical ?? '', d.style.vertical].filter(Boolean)
     const [left, right, top, bottom] = [2240, 3040, 160, 1710]
     ctx.strokeStyle = d.colors.onPaper[0]
     ctx.globalAlpha = 0.45
     ctx.lineWidth = 3
     ctx.strokeRect(left, top, right - left, bottom - top)
     const first = 260
-    const width = (right - left - first) / 5
+    const columns = Math.max(5, lines.length - 1)
+    const width = (right - left - first) / columns
     ctx.beginPath()
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < columns; i++) {
       ctx.moveTo(right - first - i * width, top)
       ctx.lineTo(right - first - i * width, bottom)
     }
@@ -212,7 +213,8 @@ const fan: Template = {
     ctx.font = `600 48px ${FONT}`
     ctx.fillText(d.subtitle, 206, 2610, 1000)
     ctx.textAlign = 'right'
-    ;[d.when.horizontal, d.coords.horizontal, [d.weather?.horizontal, d.style.horizontal].filter(Boolean).join('　')].forEach((text, i) => ctx.fillText(text, 2200, 2470 + i * 70, 900))
+    const notes = [d.when.horizontal, d.coords.horizontal, d.term?.horizontal, [d.weather?.horizontal, d.style.horizontal].filter(Boolean).join('　')].filter((s) => s !== undefined)
+    notes.forEach((text, i) => ctx.fillText(text, 2200, 2610 - (notes.length - 1 - i) * 70, 900))
     seal(ctx, d.seals[0], 206 + width + 90, 2390, 58, d.colors.onPaper)
   },
 }
@@ -222,7 +224,7 @@ export const TEMPLATES = [scroll, album, fan]
 /** 网页字体不会因为画布用到而自动下载，绘制前要先加载；加载失败就用系统字体 */
 export async function loadFonts(d: PosterData) {
   if (d.pair) await loadFonts(d.pair.other)
-  const written = [d.when, d.coords, d.weather, d.style, d.pair?.apart].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
+  const written = [d.when, d.term, d.coords, d.weather, d.style, d.pair?.apart].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
   await document.fonts.load(`600 100px ${FONT}`, [d.title, d.place, d.subtitle, ...d.seals, ...d.credits, ...written].join('')).catch(() => {})
 }
 

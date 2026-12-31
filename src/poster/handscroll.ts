@@ -70,7 +70,7 @@ export function drawTail(ctx: CanvasRenderingContext2D, d: PosterData, h: number
   const dated = (city: PosterData, place: string) => `${city.english ? `${place}, ` : `${city.title} `}${city.when.vertical}`
   const notes = d.pair
     ? [dated(d, d.pair.own), dated(d.pair.other, d.pair.other.place), d.pair.apart.vertical, d.style.vertical]
-    : [d.when, d.coords, d.weather, d.style].filter((n) => n !== null).map((n) => n.vertical)
+    : [d.when, d.term, d.coords, d.weather, d.style].filter((n) => n !== null).map((n) => n.vertical)
   notes.forEach((n, i) => write(ctx, n, right - h * (0.09 + i * 0.085), h * 0.1, h * 0.044, h * 0.68))
   seal(ctx, d.seals[1], right - h * (0.09 + notes.length * 0.085), h * 0.1, h * 0.036, d.colors.onPaper)
   // 署名是数据的使用条件，不能省

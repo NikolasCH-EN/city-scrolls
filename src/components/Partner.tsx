@@ -16,7 +16,7 @@ export default function Partner({ lead, scene, bare, onReady, onFailed }: Props)
   const box = useRef<HTMLDivElement>(null)
   const own = useRef<Stage>(null)
   const latest = useRef(scene)
-  const style = useRef(scene.style)
+  const painted = useRef(`${scene.style.id} ${scene.season}`)
   latest.current = scene
 
   useEffect(() => {
@@ -58,15 +58,16 @@ export default function Partner({ lead, scene, bare, onReady, onFailed }: Props)
     }
   }, [lead])
 
-  const { city, hour, atmosphere } = scene
+  const { city, style, hour, atmosphere, season } = scene
   useLayoutEffect(() => {
     const { current: stage } = own
     if (!stage) return
-    // 换画法时和主卷一样溶解过渡，只是时间变了就直接换
-    if (style.current === scene.style) stage.setScene(scene)
+    // 换画法或季节时和主卷一样溶解过渡，只是时间变了就直接换
+    const next = `${style.id} ${season}`
+    if (painted.current === next) stage.setScene(scene)
     else stage.transition(() => stage.setScene(scene))
-    style.current = scene.style
-  }, [city, scene.style, hour, atmosphere])
+    painted.current = next
+  }, [city, style, hour, atmosphere, season])
 
   return <div ref={box} aria-hidden className="picture pointer-events-none invisible" />
 }

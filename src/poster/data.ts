@@ -2,6 +2,7 @@ import type { Weather } from '../api/weather'
 import { sealOf, type City } from '../data/cities'
 import { cityName, countryName, formatCoords, TEXT, weatherName, type Lang } from '../i18n'
 import { formatHour, lunarDate, period, toDate } from '../scene/sun'
+import { termOf, type Season } from '../scene/season'
 import type { Style } from '../scene/styles'
 import { hanDigits, hanNumber, hanTemperature } from './han'
 
@@ -14,6 +15,7 @@ export interface PosterData {
   /** 同一条题记的两种写法：中文竖排时数字要写成汉字 */
   when: Written
   coords: Written
+  term: Written | null // 节气；画的不是当季时不写
   weather: Written | null
   style: Written
   credits: string[]
@@ -34,6 +36,7 @@ interface Source {
   lang: Lang
   city: City
   hour: number
+  season: Season
   weather: Weather | null
   style: Style
   live: boolean // 画面用了实况天气
@@ -41,7 +44,7 @@ interface Source {
   colors: Record<'--paper' | '--ink' | '--accent' | '--on-accent', string>
 }
 
-export function posterData({ lang, city, hour, weather: w, live, style, estimated, colors }: Source): PosterData {
+export function posterData({ lang, city, hour, season, weather: w, live, style, estimated, colors }: Source): PosterData {
   const t = TEXT[lang]
   const zh = lang === 'zh'
   const same = (text: string): Written => ({ vertical: text, horizontal: text })
@@ -49,6 +52,7 @@ export function posterData({ lang, city, hour, weather: w, live, style, estimate
   const time = formatHour(hour)
   const lunar = lunarDate(city.tz, hour)
   const coords = formatCoords(city.center, lang)
+  const { index, days } = termOf(city)
   const temperature = w && `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C`
   const styleName = t.styles[style.id]
   const place = cityName(city, lang)
@@ -62,6 +66,7 @@ export function posterData({ lang, city, hour, weather: w, live, style, estimate
       ? { vertical: `${lunar} ${period(hour)}`, horizontal: `${lunar}　${time}` }
       : same(`${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: city.tz }).format(date)}, ${time}`),
     coords: zh ? { vertical: hanDigits(coords), horizontal: coords } : same(coords),
+    term: season === 'live' ? same(t.termSince(t.terms[index], days ? (zh ? hanNumber(days) : String(days)) : '')) : null,
     weather: w && temperature ? (zh ? { vertical: `${weatherName(w.code, lang)} ${hanTemperature(w.temperature)}`, horizontal: temperature } : same(temperature)) : null,
     style: zh ? { vertical: `${styleName}设色`, horizontal: styleName } : same(`${styleName} style`),
     // 署名是地图和天气数据的使用条件，所有版式都必须保留

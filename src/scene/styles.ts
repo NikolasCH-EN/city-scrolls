@@ -1,6 +1,6 @@
-/** 一套颜料。ink 是勾线的颜色，gold 是夜里灯火的颜色，red 用在洪崖洞这类重点建筑上 */
+/** 一套颜料。ink 是勾线的颜色，gold 是夜里灯火的颜色，red 用在洪崖洞这类重点建筑上，petal 是春花，maple 是秋叶 */
 export type Tint = Record<
-  'mist' | 'sky' | 'light' | 'shade' | 'silk' | 'white' | 'ochre' | 'green' | 'blue' | 'red' | 'water' | 'ink' | 'gold' | 'sun',
+  'mist' | 'sky' | 'light' | 'shade' | 'silk' | 'white' | 'ochre' | 'green' | 'blue' | 'red' | 'water' | 'ink' | 'gold' | 'sun' | 'petal' | 'maple',
   string
 >
 
@@ -31,7 +31,7 @@ export const STYLES: Style[] = [
     tints: tints(
       {
         mist: '#efe4c9', sky: '#d3d3bb', light: '#fffaf0', shade: '#b4c6c4', silk: '#e8d8b2', white: '#fbf5e6', ochre: '#bd8850',
-        green: '#5b9a80', blue: '#23618c', red: '#a8452b', water: '#c9cfb6', ink: '#2b2a27', gold: '#d9a441', sun: '#c8402c',
+        green: '#5b9a80', blue: '#23618c', red: '#a8452b', water: '#c9cfb6', ink: '#2b2a27', gold: '#d9a441', sun: '#c8402c', petal: '#eeb0ab', maple: '#c65a2e',
       },
       { mist: '#e6e7da', sky: '#a9c5c4', light: '#ffeed8', shade: '#a9c0c6', water: '#c3d2c8' },
       { mist: '#edc592', sky: '#c4866a', light: '#ffd9a2', shade: '#a48f9c', water: '#dcb98c', ink: '#33261f' },
@@ -47,7 +47,7 @@ export const STYLES: Style[] = [
     tints: tints(
       {
         mist: '#f3efe4', sky: '#e4e0d4', light: '#ffffff', shade: '#a9aaa8', silk: '#ece7da', white: '#fbf8f0', ochre: '#cdc6b6',
-        green: '#8a8e8a', blue: '#34393c', red: '#6e3a30', water: '#f0ece1', ink: '#17181a', gold: '#e2c98f', sun: '#b8352a',
+        green: '#8a8e8a', blue: '#34393c', red: '#6e3a30', water: '#f0ece1', ink: '#17181a', gold: '#e2c98f', sun: '#b8352a', petal: '#dfa9a2', maple: '#a4604a',
       },
       { mist: '#eceded', sky: '#cfd4d5', shade: '#a3a9ac' },
       { mist: '#ecd9c0', sky: '#d3b597', ochre: '#c99f78', light: '#fff0dc', shade: '#9c948f' },
@@ -63,7 +63,7 @@ export const STYLES: Style[] = [
     tints: tints(
       {
         mist: '#e4cfa6', sky: '#d8ad7c', light: '#fff6e4', shade: '#b59f93', silk: '#dcc095', white: '#f1e6cf', ochre: '#b4603c',
-        green: '#4fa08a', blue: '#2a6c9c', red: '#a8321f', water: '#86b9ad', ink: '#3b1f16', gold: '#dca63c', sun: '#c23a22',
+        green: '#4fa08a', blue: '#2a6c9c', red: '#a8321f', water: '#86b9ad', ink: '#3b1f16', gold: '#dca63c', sun: '#c23a22', petal: '#efc2ae', maple: '#b8482a',
       },
       { mist: '#dcd6b8', sky: '#9fc0b2' },
       { mist: '#e2a877', sky: '#a9513a', light: '#ffd8a8', shade: '#9a6f6c', water: '#86a08a' },
@@ -79,7 +79,7 @@ export const STYLES: Style[] = [
     tints: tints(
       {
         mist: '#f5f7f7', sky: '#e6edf4', light: '#ffffff', shade: '#a9bfe0', silk: '#eef3f7', white: '#ffffff', ochre: '#b9cbe6',
-        green: '#6c93cf', blue: '#1f459c', red: '#17398f', water: '#e3ecf6', ink: '#14307c', gold: '#dfeaf8', sun: '#1f459c',
+        green: '#6c93cf', blue: '#1f459c', red: '#17398f', water: '#e3ecf6', ink: '#14307c', gold: '#dfeaf8', sun: '#1f459c', petal: '#ffffff', maple: '#b0605a', // 秋叶用釉里红
       },
       { mist: '#eef4f7', sky: '#c9dcec' },
       // 黄昏加入釉里红
@@ -96,7 +96,7 @@ export const STYLES: Style[] = [
     tints: tints(
       {
         mist: '#a3301f', sky: '#7d1d14', light: '#ffffff', shade: '#a08580', silk: '#8c2418', white: '#b5452b', ochre: '#a63c22',
-        green: '#6d1a14', blue: '#3d0f0d', red: '#d79b38', water: '#4c0f0b', ink: '#e3b353', gold: '#ffd986', sun: '#f0c25c',
+        green: '#6d1a14', blue: '#3d0f0d', red: '#d79b38', water: '#4c0f0b', ink: '#e3b353', gold: '#ffd986', sun: '#f0c25c', petal: '#f3cfa0', maple: '#dd8a34',
       },
       { mist: '#b4482f', sky: '#8c2a1b' },
       { mist: '#7d2418', sky: '#3f0f0c', silk: '#6d1b13', white: '#8f3322', ochre: '#852c1a', water: '#2f0b09' },
