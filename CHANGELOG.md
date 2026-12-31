@@ -12,6 +12,10 @@
 - Optional sounds of rain, river and wind that follow the weather. Off by default
 - The guqin now plays like a guqin: deep open strings, bell-like harmonics and sliding stopped notes, with a sweep across the strings at landmarks and five traditional tunings shared among the cities
 - A volume slider for the music and sounds, with a quieter default. Your setting is remembered
+- Seasons: blossom, fresh green, autumn leaves, bare branches and winter plum follow the local date and hemisphere, or choose a season yourself. Inscriptions name the solar term
+- The painting is alive: boats on real waterways, geese and gulls, cooking smoke, and streams of headlights on real roads at night
+- Fireworks at Lunar New Year and New Year, sky lanterns at the Lantern Festival, or any time you like
+- Stars: look up at the real night sky over the city, with the planets, the Milky Way, the 28 lunar mansions and nearly 300 other Chinese constellations. Click a star for its name
 - Fixed spikes in the terrain of central Hong Kong, where building heights had leaked into the elevation data
 - A performance check, under About or by adding `#check` to the address
 
@@ -25,6 +29,10 @@
 - 环境声：雨声、江水和风声随天气变化，默认关闭
 - 琴声更像古琴：低沉的散音、清亮的泛音、带滑音和吟猱的按音，遇到地标先滚拂再双弦齐响；各城用五种传统调弦
 - 音量滑杆：琴声和环境声一起调，默认音量调小，会记住你的设置
+- 四季节气：春花、新绿、秋叶、冬枝和梅花随当地日期变化，南北半球相反，也可以自己选季节；题款写节气
+- 画里有生气：船走真实水道，雁阵水鸟，早晚炊烟，夜里真实道路上车灯成河
+- 除夕到初三、元旦前后放烟花，元宵放天灯，平时也能手动打开
+- 观星：抬头看这座城此时真实的星空，有五大行星、银河、二十八宿和近三百个其他星官，点一颗星看名字
 - 修好香港中环地形的尖刺（高程数据混进了楼高）
 - 性能检测页：在“资料”底部打开，或在网址末尾加 `#check`
 

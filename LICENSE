@@ -11,6 +11,8 @@ and forking this repository on GitHub) are not affected.
 Third-party material is excluded and remains under its own terms: see
 "Data and credits" in the README for map, terrain, weather and encyclopedia
 data, and the respective licenses of the software packages and typeface.
+The star chart, public/sky.json, is adapted from CC BY-SA data and may be
+used under the Creative Commons Attribution-ShareAlike 4.0 license.
 
 ----------------------------------------------------------------------
 
@@ -26,3 +28,4 @@ GitHub 服务条款赋予其用户的权利（在 GitHub 上查看和复刻本�
 
 第三方内容不在此限，仍按各自的许可使用：地图、地形、天气和百科数据见
 README 的“数据来源与致谢”，依赖的软件包和字体见其各自的许可证。
+星图 public/sky.json 由 CC BY-SA 数据改编，可按 CC BY-SA 4.0 使用。

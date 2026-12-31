@@ -31,6 +31,9 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 
 - **Visit real cities.** 18 cities have hand-picked viewpoints, one landmark each in cinnabar red, and a seal bearing the city's nickname. You can search for any other city too.
 - **See them as they are now.** The sun and moon are placed by latitude, longitude and local time, and the weather is live. Or choose your own: dawn, noon, dusk or night; clear, rain, snow or fog.
+- **Follow the seasons.** Blossom, fresh green, red leaves, bare branches and winter plum follow the date in each city, the other way round south of the equator. Inscriptions name the current solar term.
+- **See it come alive.** Boats work the real waterways and lower their sails under bridges. Geese pass in formation, cooking smoke rises at dawn and dusk, and at night headlights stream along the real roads. Fireworks go up at New Year, sky lanterns at the Lantern Festival.
+- **Look up at the stars.** The stars, planets and Milky Way are where they really are above that city. The 28 lunar mansions and nearly 300 other Chinese constellations are joined up, and clicking a star tells you its name.
 - **Watch it being painted.** Ink outlines come first, then washes of colour, then the inscription and the seal. Skip ahead whenever you like.
 - **See the land underneath.** Slide the buildings away until only hills and rivers are left, then bring them back.
 - **Unroll a handscroll.** Drag from right to left through a continuous painting of the city, with a title panel at the start and a dated colophon at the end, or let it unroll by itself.
@@ -51,6 +54,26 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 
 <div align="center">
 <img src="docs/images/land.jpg" alt="Hong Kong with its buildings, and the same view with only hills and harbour" width="100%">
+</div>
+
+## Four seasons
+
+<div align="center">
+<img src="docs/images/seasons.jpg" alt="Kyoto in spring blossom, summer green, autumn red and winter snow" width="100%">
+</div>
+
+## Festival nights
+
+<div align="center">
+<img src="docs/images/lanterns.jpg" alt="Sky lanterns rising over the Forbidden City at night, with headlights on the avenues" width="100%">
+</div>
+
+## Under the stars
+
+<div align="center">
+<img src="docs/images/stars.jpg" alt="Looking north over the Forbidden City: the Purple Forbidden Enclosure and the Northern Dipper" width="100%">
+
+<sub>Beijing, looking north. The stars of the Purple Forbidden Enclosure, which gave the Forbidden City its Chinese name, stand right above it</sub>
 </div>
 
 ## The long scroll
@@ -83,7 +106,7 @@ Two cities can share one scroll. Here, Chongqing on the right and London on the 
 - [x] **Foundations**: clearer low-rise cities, more landmarks for each city, a performance check
 - [x] **The long scroll**: unroll the city sideways as one continuous painting, and save it whole
 - [x] **Showpieces**: cities painted stroke by stroke, the land without its buildings, the skyline played on a guqin, rain and river sounds, two cities in one scroll
-- [ ] **Heaven and earth**: seasons and solar terms, boats, birds and chimney smoke, the Chinese constellations
+- [x] **Heaven and earth**: seasons and solar terms, boats, geese, smoke, traffic and fireworks, the real night sky with the Chinese constellations
 - [ ] **Step inside**: ride a crane, paint your own home, personal seals, wall-art mode
 - [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
 - [ ] **The lost city**: Tang-dynasty Chang'an and its 108 wards
@@ -112,6 +135,7 @@ This is a painting, not a survey:
 - Many buildings have no height in the map data. Theirs are estimated from typical local floor counts, and the page shows what share is estimated.
 - Hills are exaggerated 1.35 times, and the sun and moon are drawn larger than life.
 - Landmarks such as the Eiffel Tower, Hongyadong and the Sydney Opera House are modelled as sketches.
+- Boats, birds and the lights of traffic are imagined. The waterways and roads they follow are real.
 - In very dense cities some buildings are left out, more of them with distance.
 
 ## Data and credits
@@ -123,7 +147,11 @@ This is a painting, not a survey:
 | Weather | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | Place search | [Nominatim](https://nominatim.org/) |
 | City summaries | [Wikipedia](https://www.wikipedia.org/) (CC BY-SA 4.0) |
+| Stars | [HYG Database](https://codeberg.org/astronexus/hyg) (CC BY-SA 4.0) |
+| Chinese constellations and star names | [Stellarium](https://github.com/Stellarium/stellarium-skycultures/tree/master/chinese), by Karrie Berglund and Sun Shuwei (CC BY-SA) |
 | Typeface | [Noto Serif SC](https://github.com/notofonts/noto-cjk) (SIL OFL 1.1) |
+
+The star chart file, [sky.json](public/sky.json), is adapted from these two sources and is itself available under CC BY-SA 4.0.
 
 Licenses for the software used are listed in [licenses.md](https://nikolasch-en.github.io/city-scrolls/licenses.md).
 
