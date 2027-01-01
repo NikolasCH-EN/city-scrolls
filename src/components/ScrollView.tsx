@@ -307,7 +307,7 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
       </div>
       <div ref={roller} aria-hidden className="roller" />
 
-      <nav aria-label={t.handscroll} className="absolute top-3 left-6 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-sm bg-surface/88 p-1 max-md:left-3 max-md:text-sm max-md:overflow-x-auto max-[389px]:*:px-1.5! max-[389px]:lang-en:*:px-1! short:top-1">
+      <nav aria-label={t.handscroll} className="absolute top-3 left-6 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-sm bg-surface/88 p-1 max-md:left-3 max-md:text-sm max-md:overflow-x-auto max-[430px]:*:px-1.5! max-[389px]:lang-en:*:px-1! short:top-1">
         <button className="chip" onClick={onClose}>
           {t.rollUp}
         </button>

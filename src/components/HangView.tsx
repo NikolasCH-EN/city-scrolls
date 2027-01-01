@@ -25,10 +25,12 @@ export default function HangView({ framed, onFramed, roaming, onRoaming, onClose
       setShown(true)
       clearTimeout(timer)
       timer = window.setTimeout(() => {
-        if (!bar.current?.contains(document.activeElement) || !document.activeElement?.matches(':focus-visible')) setShown(false)
+        // 藏起来的按钮不留焦点；再按 Tab 会从这里接着走
+        if (bar.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+        setShown(false)
       }, QUIET)
     }
-    const press = (e: KeyboardEvent) => (e.key === 'Escape' ? leave.current() : stir())
+    const press = (e: KeyboardEvent) => (e.key === 'Escape' && !e.defaultPrevented ? leave.current() : stir())
     // 按 Esc 退出全屏时，浏览器不一定把按键告诉网页
     const full = () => !document.fullscreenElement && leave.current()
     stir()

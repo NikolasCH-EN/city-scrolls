@@ -26,6 +26,7 @@ export default function PosterDialog({ stage, data, signet, onSignet, housed, on
   const [attempt, setAttempt] = useState(0)
   const urls = useRef<string[]>([])
   const [marked, setMarked] = useState(false)
+  const [absent, setAbsent] = useState(false) // 要标自己家，但这个角度看不到
   // 名字停笔以后再重画
   const [stamped, setStamped] = useState(signet)
   useEffect(() => {
@@ -50,8 +51,9 @@ export default function PosterDialog({ stage, data, signet, onSignet, housed, on
     const { signal } = controller
     setError('')
     makePoster(stage, template, { ...snapshot, signet: stamped, home: marked ? t.homeTag : undefined }).then(
-      (blob) => {
+      ({ blob, found }) => {
         if (signal.aborted) return
+        if (marked) setAbsent(!found)
         const url = URL.createObjectURL(blob)
         urls.current.push(url)
         setImages((all) => ({ ...all, [version]: url }))
@@ -75,7 +77,7 @@ export default function PosterDialog({ stage, data, signet, onSignet, housed, on
     >
       <div className="grid gap-6 p-6 sm:grid-cols-[auto_13rem] max-sm:p-4">
         <div
-          className="relative grid h-[min(82dvh,46rem)] w-[min(60vw,46rem)] place-items-center overflow-hidden max-sm:h-[52dvh] max-sm:w-full"
+          className="relative grid h-[min(82dvh,46rem)] w-[min(60vw,94vw-19rem,46rem)] place-items-center overflow-hidden max-sm:h-[52dvh] max-sm:w-full"
         >
           {visible ? (
             <img src={visible} alt={t.posterAlt(snapshot.place, t.formats[template.id])} className="absolute inset-0 size-full object-contain" />
@@ -120,6 +122,7 @@ export default function PosterDialog({ stage, data, signet, onSignet, housed, on
                 {t.markHome}
               </button>
             )}
+            {marked && absent && <p role="status" className="text-xs leading-relaxed text-sub">{t.homeAbsent}</p>}
           </div>
           <p className="mt-4 text-xs leading-relaxed text-sub">
             {t.pixels(template.width, template.height)}

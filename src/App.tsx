@@ -267,16 +267,19 @@ export default function App() {
     if (on) document.documentElement.requestFullscreen?.().catch(() => {}) // 苹果手机不支持，照样能挂
     else if (document.fullscreenElement) document.exitFullscreen()
     touched.current = false
+    // 正在观星的话，取下时要还的是观星以前的样子
+    const lent = gazing ? borrowed.current : { sky: null, chosen: undefined }
+    const [hadSky, hadChosen] = [lent.sky !== null && sky === 'clear' ? lent.sky : sky, lent.chosen !== undefined && chosen === 'night' ? lent.chosen : chosen]
     dissolve(() => {
       if (on) {
-        if (gazing) giveBack()
+        borrowed.current = { sky: null, chosen: undefined }
         setGazing(false)
         stage.gaze(false)
         before.current = () => {
-          setSky(sky)
+          setSky(hadSky)
           setSeason(season)
           setFestive(festive)
-          setChosen(chosen)
+          setChosen(hadChosen)
         }
         // 真实的天气、时间、季节和节日
         setSky('live')
@@ -372,11 +375,11 @@ export default function App() {
 
         {gazing && stage && <SkyView stage={stage} slot={slot} onClose={() => gaze(false)} />}
         {city.home && stage && !loading && !unrolled && !gazing && !hanging && brush !== 'drawing' && (
-          <HomeTag key={String(city.center)} stage={stage} slot={slot} choosing={!riding && bare === null && panel !== 'poster'} />
+          <HomeTag key={String(city.center)} stage={stage} slot={slot} choosing={!riding && bare === null && panel !== 'poster' && panel !== 'cities'} />
         )}
         {hanging && <HangView framed={framed} onFramed={() => setFramed((on) => !on)} roaming={roaming} onRoaming={() => setRoaming((on) => !on)} onClose={() => hang(false)} />}
         {riding && stage && (
-          <RideView stage={stage} slot={slot} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
+          <RideView stage={stage} slot={slot} clear={panel === null} drawable={drawable} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
         )}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} ${hanging && framed ? 'm-[7vmin]' : ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
@@ -400,7 +403,7 @@ export default function App() {
           </div>
         </header>}
 
-        {!unrolled && !riding && !hanging && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
+        {!unrolled && !riding && !hanging && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-[calc(100%-10.5rem)] short:flex-wrap short:lang-en:max-w-[calc(100%-13rem)] short:lang-en:*:px-1.5! short:lang-en:*:text-[13px]!">
           <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
             {t.cities}
           </button>

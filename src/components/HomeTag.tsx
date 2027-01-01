@@ -14,7 +14,7 @@ export default function HomeTag({ stage, slot, choosing }: Props) {
   const { t } = useText()
   const tag = useRef<HTMLDivElement>(null)
   const [housed, setHoused] = useState(stage.housed)
-  const [settled, setSettled] = useState(false) // 点过“就是它”，提示收起来
+  const [settled, setSettled] = useState(stage.settled) // 点过“就是它”，提示收起来
 
   useEffect(() => {
     stage.onView = () => {
@@ -58,7 +58,7 @@ export default function HomeTag({ stage, slot, choosing }: Props) {
         <p role="status" className="panel flex max-w-xl items-center gap-3 py-1.5 pr-1.5 pl-4 text-sm leading-relaxed">
           {housed ? t.homePick : t.homeMissing}
           {housed && (
-            <button className="chip bg-accent text-on-accent" onClick={() => setSettled(true)}>
+            <button className="chip bg-accent text-on-accent" onClick={() => setSettled((stage.settled = true))}>
               {t.homeSettled}
             </button>
           )}

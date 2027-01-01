@@ -256,9 +256,10 @@ export async function loadFonts(d: PosterData) {
   await document.fonts.load(`600 100px ${FONT}`, [d.title, d.place, d.subtitle, ...d.seals, ...d.credits, ...written, ...signet, d.home ?? ''].join('')).catch(() => {})
 }
 
-export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<Blob> {
+/** found 表示自己家标在图上了；这个角度看不到时为 false */
+export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<{ blob: Blob; found: boolean }> {
   await loadFonts(d)
-  const { picture, home } = stage.capture(...template.picture)
+  const { picture, home } = stage.capture(...template.picture, d.home !== undefined)
   if (home && d.home) label(picture.getContext('2d')!, d.home, home.x * picture.width, home.y * picture.height, picture.height * 0.016, d.colors.onPicture)
   const canvas = document.createElement('canvas')
   canvas.width = template.width
@@ -274,7 +275,7 @@ export async function makePoster(stage: Stage, template: Template, d: PosterData
   const rows = maxWidth > 2000 ? [d.credits.slice(0, 2), d.credits.slice(2)].map((row) => row.join('　')) : d.credits
   rows.forEach((line, i) => ctx.fillText(line, x, y - (rows.length - 1 - i) * 38, maxWidth))
 
-  return toBlob(canvas)
+  return { blob: await toBlob(canvas), found: home !== null }
 }
 
 export async function toBlob(canvas: HTMLCanvasElement, type = 'image/png'): Promise<Blob> {

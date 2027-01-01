@@ -74,8 +74,7 @@ export default function CityPicker({ onSelect, onClose }: Props) {
   function navigate(e: KeyboardEvent) {
     // 中文输入法选词时的按键不处理
     if (e.nativeEvent.isComposing) return
-    if (e.key === 'Escape') onClose()
-    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
       setCursor((c) => (c < 0 && step < 0 ? options.length - 1 : (c + step + options.length) % options.length))
@@ -91,7 +90,11 @@ export default function CityPicker({ onSelect, onClose }: Props) {
   return (
     <div
       ref={root}
-      onKeyDown={(e) => home && e.key === 'Escape' && onClose()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        e.preventDefault() // 骑鹤、挂画也听 Esc，这一下只关面板
+        onClose()
+      }}
       onBlur={(e) => {
         if (e.relatedTarget && !root.current?.contains(e.relatedTarget)) onClose()
       }}

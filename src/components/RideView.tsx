@@ -12,6 +12,8 @@ const KEYS: Record<string, [turn: number, rise: number]> = {
 interface Props {
   stage: Stage
   slot: HTMLElement | null // 说明放在画面底部
+  clear: boolean // 没有别的面板开着
+  drawable: boolean // 画面备好了，可以装裱
   painting: boolean // 画法与天时的面板开着没有
   onPaint: () => void
   onFrame: () => void
@@ -19,7 +21,7 @@ interface Props {
 }
 
 /** 骑鹤：按住往哪边拖就往哪边飞，松手平飞。怎么飞由 stage 管，这里只管操作 */
-export default function RideView({ stage, slot, painting, onPaint, onFrame, onClose }: Props) {
+export default function RideView({ stage, slot, clear, drawable, painting, onPaint, onFrame, onClose }: Props) {
   const { t } = useText()
   const pad = useRef<HTMLDivElement>(null)
   const rein = useRef<HTMLDivElement>(null)
@@ -43,13 +45,29 @@ export default function RideView({ stage, slot, painting, onPaint, onFrame, onCl
   }
   useEffect(steer, [stage, rush])
 
+  // 面板关掉、用鼠标点过按钮或拖过滑杆以后，按键仍然管飞行
+  const free = useRef(clear)
+  free.current = clear
   useEffect(() => {
-    pad.current?.focus({ preventScroll: true })
+    const back = () => free.current && pad.current?.focus({ preventScroll: true })
+    back()
+    const clicked = (e: MouseEvent) => e.detail && setTimeout(back)
+    const slid = () => document.activeElement?.matches('input[type=range]') && setTimeout(back)
+    window.addEventListener('click', clicked)
+    window.addEventListener('pointerup', slid)
+    return () => {
+      window.removeEventListener('click', clicked)
+      window.removeEventListener('pointerup', slid)
+    }
+  }, [clear])
+
+  useEffect(() => {
     const timer = setTimeout(() => setHint(false), 14_000)
-    const busy = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') !== null || (e.target as HTMLElement).matches?.('input, [role=option], [role=listbox]')
+    const busy = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') !== null || e.defaultPrevented || (e.target as HTMLElement).matches?.('input:not([type=range]), [role=option], [role=listbox]')
     const down = (e: KeyboardEvent) => {
       if (busy(e)) return
       if (e.key === 'Escape') return leave.current()
+      if ((e.target as HTMLElement).matches?.('input')) return // 滑杆自己要用方向键
       // 焦点在按钮上时，空格是按那个按钮
       if (!KEYS[e.code] && (e.code !== 'Space' || (e.target as HTMLElement).matches?.('button, a'))) return
       e.preventDefault()
@@ -91,7 +109,6 @@ export default function RideView({ stage, slot, painting, onPaint, onFrame, onCl
     steer()
   }
 
-  const back = () => pad.current?.focus({ preventScroll: true }) // 点过按钮以后，空格仍然是加快
   return (
     <>
       <div
@@ -125,10 +142,7 @@ export default function RideView({ stage, slot, painting, onPaint, onFrame, onCl
           className="chip"
           aria-pressed={rush}
           title={t.rushHint}
-          onClick={() => {
-            setRush((on) => !on)
-            back()
-          }}
+          onClick={() => setRush((on) => !on)}
         >
           {t.rush}
         </button>
@@ -136,14 +150,11 @@ export default function RideView({ stage, slot, painting, onPaint, onFrame, onCl
           className="chip"
           aria-pressed={painting}
           title={t.controls}
-          onClick={() => {
-            onPaint()
-            back()
-          }}
+          onClick={onPaint}
         >
           {t.palette}
         </button>
-        <button className="chip" onClick={onFrame}>
+        <button className="chip disabled:opacity-45" disabled={!drawable} onClick={onFrame}>
           {t.frame}
         </button>
       </nav>

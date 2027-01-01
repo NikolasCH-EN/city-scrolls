@@ -123,6 +123,8 @@ export class Stage {
   private ride: { flight: Flight; home: THREE.Vector3; level: boolean } | null = null // 骑鹤
   private canopy: Ground = () => -1e4
   private breadth = 1 // 城市取景的远近
+  private dwelling = false // 画的是某个地址
+  settled = false // 已经认准是哪一栋，不再问
   private home: { from: number; seeds: Float32Array; sizes: Int8Array; top: THREE.Vector3 } | null = null // 染成朱红的那栋楼
   /** 挂画：镜头极慢地来回移，不用画得太勤 */
   drifting = false
@@ -266,6 +268,7 @@ export class Stage {
         this.transition(() => {
           this.install(data.model)
           this.controls.minDistance = city.home ? 300 : 700
+          this.dwelling = city.home === true
           if (city.home) this.settleHome()
           this.resize()
           const view = this.clearSight(commit())
@@ -293,18 +296,7 @@ export class Stage {
     const [i, f] = [info.array as Float32Array, face.array as Int8Array]
     const kind = Math.floor(i[vertex * 4 + 3])
     if (kind === KIND.deck) return false
-    const refresh = (from: number, count: number) => {
-      for (const attribute of [info, face] as THREE.BufferAttribute[]) {
-        attribute.addUpdateRange(from * 4, count * 4)
-        attribute.needsUpdate = true
-      }
-    }
-    if (this.home) {
-      const { from, seeds, sizes } = this.home
-      seeds.forEach((seed, k) => (i[(from + k) * 4 + 3] = seed))
-      sizes.forEach((size, k) => (f[(from + k) * 4 + 3] = size))
-      refresh(from, seeds.length)
-    }
+    this.stain(false)
     const seedAt = (v: number) => i[v * 4 + 3] % 1
     const seed = seedAt(vertex)
     const same = (v: number) => Math.abs(seedAt(v) - seed) < 1e-5
@@ -316,13 +308,24 @@ export class Stage {
     for (const v of list) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, v))
     const top = box.getCenter(new THREE.Vector3()).setY(box.max.y)
     this.home = { from, seeds: Float32Array.from(list, (v) => i[v * 4 + 3]), sizes: Int8Array.from(list, (v) => f[v * 4 + 3]), top }
-    for (const v of list) {
-      i[v * 4 + 3] = Math.floor(i[v * 4 + 3]) + LANDMARK
-      f[v * 4 + 3] = 127
-    }
-    refresh(from, list.length)
+    this.stain(true)
     this.wake()
     return true
+  }
+
+  /** 自己家染成朱红，或者恢复成普通的楼 */
+  private stain(on: boolean) {
+    if (!this.home) return
+    const { info, face } = this.buildings
+    const { from, seeds, sizes } = this.home
+    seeds.forEach((seed, k) => {
+      info.array[(from + k) * 4 + 3] = on ? Math.floor(seed) + LANDMARK : seed
+      face.array[(from + k) * 4 + 3] = on ? 127 : sizes[k]
+    })
+    for (const attribute of [info, face] as THREE.BufferAttribute[]) {
+      attribute.addUpdateRange(from * 4, seeds.length * 4)
+      attribute.needsUpdate = true
+    }
   }
 
   /** 画的是某个地址时，先认定正中间的那栋楼；正中间没有，就找 150 米内最近的 */
@@ -373,6 +376,7 @@ export class Stage {
   private clear() {
     this.living.clear()
     this.home = null
+    this.settled = false
     for (const group of [this.model, this.shadows]) {
       group.removeFromParent()
       group.traverse((o) => {
@@ -528,6 +532,7 @@ export class Stage {
       this.uniforms.uGaze.value.copy(this.scroll.gaze)
       this.uniforms.uAxis.value.copy(this.scroll.axis)
     }
+    this.stain(!on) // 长卷会整幅存下来给别人看，不点出自己家
     this.controls.enabled = !on
     this.uniforms.uFlat.value = on ? 1 : 0
     this.uniforms.uOrigin.value.set(0, 0)
@@ -844,7 +849,7 @@ export class Stage {
     this.renderer.setSize(width, height, false)
     this.frameTo(Math.floor(width * ratio), Math.floor(height * ratio), height)
     // 手机下半屏是按钮，把自己家往上挪一点，别被挡住
-    if (this.home && width < height && !this.ride && !this.sight) this.camera.setViewOffset(width, height, 0, height * 0.13, width, height)
+    if (this.dwelling && width < height && !this.ride && !this.sight) this.camera.setViewOffset(width, height, 0, height * 0.13, width, height)
     this.scroll?.resize(width / height)
   }
 
@@ -868,16 +873,18 @@ export class Stage {
     this.camera.updateProjectionMatrix()
   }
 
-  /** 按指定像素尺寸重画当前视角，用于海报；home 是自己家在这张图上的位置 */
-  capture(width: number, height: number): { picture: HTMLCanvasElement; home: { x: number; y: number } | null } {
+  /** 按指定像素尺寸重画当前视角，用于海报。marked 为真才点出自己家，home 是它在图上的位置 */
+  capture(width: number, height: number, marked: boolean): { picture: HTMLCanvasElement; home: { x: number; y: number } | null } {
     if (!this.ready) throw new Error('画面还没有准备好')
     this.finish()
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(width, height, false)
     this.frameTo(width, height, 900)
+    this.stain(marked)
     this.render()
     const picture = this.copy()
-    const home = this.homeSpot
+    const home = marked ? this.homeSpot : null
+    this.stain(true)
     this.resize()
     this.render()
     this.quality.reset()

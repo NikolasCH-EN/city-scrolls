@@ -21,14 +21,15 @@ interface Place {
 const PREFERRED = ['city', 'town', 'municipality']
 const ACCEPTED = [...PREFERRED, 'village', 'county', 'state', 'province', 'region', 'borough', 'suburb', 'city_district', 'district']
 
-let nextSlot = 0
-/** 排队，保证每秒最多一次 */
+let sent = 0
+/** 排队，保证每秒最多一次。等的时候作废了就不占名额 */
 async function turn(signal: AbortSignal) {
-  const now = Date.now()
-  const start = Math.max(now, nextSlot)
-  nextSlot = start + INTERVAL
-  await new Promise((resolve) => setTimeout(resolve, start - now))
+  for (let wait; (wait = sent + INTERVAL - Date.now()) > 0; ) {
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    signal.throwIfAborted()
+  }
   signal.throwIfAborted()
+  sent = Date.now()
 }
 
 /** 名称里常并列多种写法，如“纽约;紐約”“Bruxelles / Brussel”，只取第一种 */
@@ -51,7 +52,8 @@ const timezoneOf = ([lng, lat]: City['center']) => tzLookup(lat, lng).replace('A
 
 const chineseName = ({ name, namedetails: n }: Place) => firstName(n?.['name:zh-Hans'] ?? n?.['name:zh-CN'] ?? n?.['name:zh'] ?? name)
 
-export async function searchCity(query: string, lang: Lang, signal: AbortSignal): Promise<City[]> {
+/** keep 为假时不在本机留下记录 */
+export async function searchCity(query: string, lang: Lang, signal: AbortSignal, keep = true): Promise<City[]> {
   const key = `${lang}:${query.trim().toLowerCase()}`
   const cache = readCache()
   if (cache[key]) return cache[key]
@@ -91,6 +93,7 @@ export async function searchCity(query: string, lang: Lang, signal: AbortSignal)
     .filter((c, i, all) => all.findIndex((o) => (o.name === c.name || o.latin === c.latin) && near(o.center, c.center)) === i)
     .slice(0, 5)
 
+  if (!keep) return cities
   const entries = [...Object.entries(cache), [key, cities] as const].slice(-CACHE_SIZE)
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)))
@@ -100,7 +103,7 @@ export async function searchCity(query: string, lang: Lang, signal: AbortSignal)
   return cities
 }
 
-// 画我家。地址不进缓存，也不写进网址
+// 画我家。地址只在网页开着时记在内存里，不存到本机，也不写进网址
 
 export interface Address {
   name: string
@@ -125,18 +128,24 @@ function addressOf({ lat, lon, name, display_name, address: a = {} }: Found): Ad
   const town = parts.find((p) => /^\p{Script=Han}{2,}市$/u.test(p)) ?? firstName(a.city ?? a.town ?? a.municipality ?? a.village ?? a.county ?? a.state)
   return { name: firstName(name) || parts[0], detail: parts.slice(1, -1).filter((p) => !/^\d[\d-]*$/.test(p)).join(/\p{Script=Han}/u.test(display_name) ? '，' : ', '), center: [Number(lon), Number(lat)], parts, town }
 }
+const asked = new Map<string, Address[]>()
 export async function searchAddress(query: string, lang: Lang, signal: AbortSignal): Promise<Address[]> {
+  const key = `${lang}:${query.trim().toLowerCase()}`
+  const known = asked.get(key)
+  if (known) return known
   await turn(signal)
   const params = new URLSearchParams({
     q: query.trim().replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, ''), // 汉字之间有空格反而搜不准
     format: 'jsonv2', limit: '10', layer: 'address,poi', addressdetails: '1', 'accept-language': languageOf(lang),
   })
   const found = await fetchJson<Found[]>(`https://nominatim.openstreetmap.org/search?${params}`, signal)
-  return found
+  const list = found
     .map(addressOf)
     // 一条路常分成好几段，挨得近的只留一段
     .filter((a, i, all) => all.findIndex((o) => o.name === a.name && near(o.center, a.center) && Math.hypot(o.center[0] - a.center[0], o.center[1] - a.center[1]) < 0.004) === i)
     .slice(0, 6)
+  asked.set(key, list)
+  return list
 }
 
 /** 当前位置在哪座城市。只把精确到一公里左右的坐标发出去 */
@@ -157,7 +166,7 @@ export async function homeOf({ center, parts, town }: Address, lang: Lang, signa
   // 有别名的（曼哈顿）只是城市的一部分，光凭离得近不能算
   const known =
     ranked.find(({ c, far }) => far < 60 && parts.some((p) => p === c.name || p === `${c.name}市` || p === c.latin))?.c ?? ranked.find(({ c, far }) => far < 12 && !c.aliases)?.c
-  const found = known ?? (town ? (await searchCity(town, lang, signal).catch(() => [])).find((c) => kilometres(c.center, center) < 100) : undefined)
+  const found = known ?? (town ? (await searchCity(town, lang, signal, false).catch(() => [])).find((c) => kilometres(c.center, center) < 100) : undefined)
   signal.throwIfAborted()
   const name = found?.name ?? town.replace(/^(.{2,})市$/, '$1')
   return {

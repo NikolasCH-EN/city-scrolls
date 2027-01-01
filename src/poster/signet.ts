@@ -19,6 +19,15 @@ export function legend(text: string): { han: boolean; lines: string[] } | null {
   return words.length ? { han: false, lines: words.map((w) => w.slice(0, 12)) } : null
 }
 
+/** 名字太长、刻不全时，返回实际刻上去的字；刻得下就返回 null */
+export function abridged(text: string): string | null {
+  const content = legend(text)
+  if (!content) return null
+  const carved = content.han ? text.match(han)!.slice(0, 4).join('') : content.lines.join(' ')
+  const whole = content.han ? text.replace(/[\s·•・]/g, '') : text.trim().toUpperCase().replace(/\s+/g, ' ')
+  return carved === whole ? null : carved
+}
+
 /** 每次都一样的随机数，同一个名字刻出来的残破处相同 */
 function dice(text: string) {
   let seed = [...text].reduce((s, c) => (s * 31 + c.codePointAt(0)!) % 2147483647, 7)
