@@ -9,6 +9,7 @@ import InfoPanel from './components/InfoPanel'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import RideView from './components/RideView'
+import HangView from './components/HangView'
 import HomeTag from './components/HomeTag'
 import ScrollView from './components/ScrollView'
 import SkyView from './components/SkyView'
@@ -32,6 +33,7 @@ import { openStudio, restStudio } from './sound/studio'
 
 const WEATHER_REFRESH = 15 * 60_000
 const TOUR_INTERVAL = 40_000
+const ROAM_INTERVAL = 600_000 // 挂画时多久换一座城
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 双城合璧的另一座城；stage 为空是还没画好 */
@@ -65,6 +67,11 @@ export default function App() {
   const [gazing, setGazing] = useState(false) // 观星
   const [riding, setRiding] = useState(false) // 骑鹤
   const [painting, setPainting] = useState(false) // 骑鹤时要不要露出画法面板
+  const [hanging, setHanging] = useState(false) // 挂画
+  const [framed, setFramed] = useState(false)
+  const [roaming, setRoaming] = useState(false)
+  const before = useRef<(() => void) | null>(null) // 挂画前的天气、时刻等，取下时还回去
+  const touched = useRef(false) // 挂着的时候自己转过镜头，就不再替他换角度
   const borrowed = useRef<{ sky: Sky | null; chosen: typeof chosen | undefined }>({ sky: null, chosen: undefined }) // 为了看星改过的天气和时刻，退出时还回去
   const [signet, setSignet] = useState<Signet>({ text: '', kind: 'zhu' }) // 私章只留到关掉网页
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
@@ -114,7 +121,10 @@ export default function App() {
       return
     }
     created.onLost = () => setBroken('contextLost')
-    created.onUserMove = () => setTurning(false)
+    created.onUserMove = () => {
+      setTurning(false)
+      touched.current = true
+    }
     created.onPainted = () => setBrush('signing')
     setStage(created)
     return () => {
@@ -188,7 +198,7 @@ export default function App() {
   useEffect(() => {
     const openSearch = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
-      if (e.key !== '/' || typing || document.querySelector('dialog[open], .mount')) return
+      if (e.key !== '/' || typing || document.querySelector('dialog[open], .mount, [data-hang]')) return
       e.preventDefault()
       setPanel('cities')
     }
@@ -249,6 +259,51 @@ export default function App() {
   useEffect(() => {
     if (stage) stage.hover = riding && panel === 'poster'
   }, [stage, riding, panel])
+  function hang(on: boolean) {
+    if (!stage || on === hanging) return
+    setTurning(false)
+    setTouring(false)
+    setPanel(null)
+    if (on) document.documentElement.requestFullscreen?.().catch(() => {}) // 苹果手机不支持，照样能挂
+    else if (document.fullscreenElement) document.exitFullscreen()
+    touched.current = false
+    dissolve(() => {
+      if (on) {
+        if (gazing) giveBack()
+        setGazing(false)
+        stage.gaze(false)
+        before.current = () => {
+          setSky(sky)
+          setSeason(season)
+          setFestive(festive)
+          setChosen(chosen)
+        }
+        // 真实的天气、时间、季节和节日
+        setSky('live')
+        setSeason('live')
+        setFestive('live')
+        setChosen(null)
+      } else before.current?.()
+      setHanging(on)
+    })
+  }
+  useEffect(() => {
+    if (stage) stage.drifting = hanging && !calm()
+  }, [stage, hanging])
+  // 日出日落时转过去迎着太阳，过后再转回来
+  const { altitude } = sunAt(city, hour)
+  const glowing = altitude > -2 && altitude < 10
+  useEffect(() => {
+    if (hanging && !touched.current && !loading) stage?.flyTo(viewAt(city, hour))
+  }, [hanging, glowing])
+  useEffect(() => {
+    if (!hanging || !roaming || loading) return
+    const timer = setTimeout(() => visit(CITIES[(CITIES.indexOf(city) + 1) % CITIES.length]), ROAM_INTERVAL)
+    return () => clearTimeout(timer)
+  }, [hanging, roaming, loading, city])
+  useEffect(() => {
+    if (stage && location.hash === '#hang') hang(true) // 网址末尾加 #hang 直接挂起来
+  }, [stage])
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
   function openCheck() {
     // 检测时由检测页控制转动
@@ -280,8 +335,9 @@ export default function App() {
     <LangContext value={lang}>
       <div style={colors as CSSProperties} className={`relative h-dvh overflow-hidden text-text ${unrolled ? 'desk' : 'bg-surface'}`}>
         <div ref={sheet} className="absolute inset-0">
+          {hanging && framed && <div aria-hidden className="matting" style={{ backgroundColor: style.mount }} />}
           {unrolled && <div aria-hidden className="mount" style={{ backgroundColor: style.mount }} />}
-          <div ref={container} role="img" aria-label={t.painting(place)} className={unrolled ? 'picture' : 'absolute inset-0'} />
+          <div ref={container} role="img" aria-label={t.painting(place)} className={unrolled ? 'picture' : hanging && framed ? 'framed' : 'absolute inset-0'} />
           {unrolled && stage && pair && !pair.failed && (
             <Partner
               key={`${pair.city.center} ${pair.round}`}
@@ -315,14 +371,15 @@ export default function App() {
         )}
 
         {gazing && stage && <SkyView stage={stage} slot={slot} onClose={() => gaze(false)} />}
-        {city.home && stage && !loading && !unrolled && !gazing && brush !== 'drawing' && (
+        {city.home && stage && !loading && !unrolled && !gazing && !hanging && brush !== 'drawing' && (
           <HomeTag key={String(city.center)} stage={stage} slot={slot} choosing={!riding && bare === null && panel !== 'poster'} />
         )}
+        {hanging && <HangView framed={framed} onFramed={() => setFramed((on) => !on)} roaming={roaming} onRoaming={() => setRoaming((on) => !on)} onClose={() => hang(false)} />}
         {riding && stage && (
           <RideView stage={stage} slot={slot} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
         )}
 
-        {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
+        {!unrolled && <header className={`colophon ${brush ?? ''} ${hanging && framed ? 'm-[7vmin]' : ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
             <button ref={heading} title={t.switchCity} className="pointer-events-auto hover:text-accent" onClick={() => setPanel('cities')}>
               {city.name}
@@ -343,7 +400,7 @@ export default function App() {
           </div>
         </header>}
 
-        {!unrolled && !riding && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
+        {!unrolled && !riding && !hanging && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
           <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
             {t.cities}
           </button>
@@ -375,6 +432,9 @@ export default function App() {
           </button>
           <button className="chip disabled:opacity-45" disabled={!drawable} title={t.rideHint} onClick={() => fly(true)}>
             {t.ride}
+          </button>
+          <button className="chip disabled:opacity-45" disabled={!drawable} title={t.hangHint} onClick={() => hang(true)}>
+            {t.hang}
           </button>
           <button
             className="chip disabled:opacity-45"
@@ -464,7 +524,7 @@ export default function App() {
 
         <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-md:inset-x-2 max-md:bottom-12 short:bottom-6">
           <div ref={setSlot} className="contents" />
-          {(broken || failed) && (
+          {(broken || (failed && !(hanging && stats))) && (
             <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
               {broken ? t[broken] : t.loadFailed(cityName(failed!, lang))}
               <button className="chip bg-accent text-on-accent" onClick={() => (broken ? location.reload() : visit(failed!))}>
@@ -485,12 +545,12 @@ export default function App() {
               {t.drawing(cityName(pair.city, lang))}
             </p>
           )}
-          {loading && (
+          {loading && !hanging && (
             <p role="status" className="panel px-4 py-2">
               {t.drawing(cityName(loading, lang))}
             </p>
           )}
-          {brush === 'drawing' && !loading && (
+          {brush === 'drawing' && !loading && !hanging && (
             <p className="panel flex items-center gap-2 py-1.5 pr-1.5 pl-4">
               <span role="status">{t.drawing(place)}</span>
               <button className="chip" onClick={() => stage?.hurry()}>
@@ -498,7 +558,7 @@ export default function App() {
               </button>
             </p>
           )}
-          {bare !== null && !unrolled && (
+          {bare !== null && !unrolled && !hanging && (
             <label className="panel flex w-full max-w-md items-center gap-3 px-4 py-2">
               {t.buildingsShown}
               <input
@@ -524,7 +584,7 @@ export default function App() {
               <Volume className="h-7 flex-1" />
             </label>
           )}
-          {(!riding || painting) && <Controls
+          {!hanging && (!riding || painting) && <Controls
             city={city}
             style={style}
             onStyle={(next: Style) => next !== style && dissolve(() => setStyle(next))}
@@ -548,7 +608,7 @@ export default function App() {
           />}
         </div>
 
-        <p className="absolute right-2 bottom-1.5 max-w-full bg-surface/75 short:max-w-[calc(100%-1rem)] short:truncate px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline">
+        <p className={`${hanging ? `opacity-60 ${framed ? 'm-[7vmin]' : ''}` : ''} absolute right-2 bottom-1.5 max-w-full bg-surface/75 short:max-w-[calc(100%-1rem)] short:truncate px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline`}>
           <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>{' '}
           <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}

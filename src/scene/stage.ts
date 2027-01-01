@@ -124,6 +124,8 @@ export class Stage {
   private canopy: Ground = () => -1e4
   private breadth = 1 // 城市取景的远近
   private home: { from: number; seeds: Float32Array; sizes: Int8Array; top: THREE.Vector3 } | null = null // 染成朱红的那栋楼
+  /** 挂画：镜头极慢地来回移，不用画得太勤 */
+  drifting = false
   /** 骑鹤时停在半空，例如正在装裱 */
   hover = false
   private quality = new Quality()
@@ -904,12 +906,14 @@ export class Stage {
     const { scroll, bare } = this
     const { uDraw } = this.uniforms
     const painting = uDraw.value < 1
-    this.controls.autoRotate = this.spinning && !painting
+    const drift = this.drifting && !this.spinning
+    this.controls.autoRotate = (this.spinning || drift) && !painting
+    this.controls.autoRotateSpeed = drift ? 0.07 * Math.cos(now / 57_000) : 0.35 // 六分钟一个来回，左右各约 24 度
     const soaring = this.ride !== null && !this.hover
     const moving = painting || soaring || bare.now !== bare.to || (scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil)
-    if (!moving && delta < IDLE_INTERVAL) return
+    if ((!moving || (drift && !painting)) && delta < IDLE_INTERVAL) return
     this.last = now
-    if (moving && this.quality.tick(delta)) {
+    if (moving && !drift && this.quality.tick(delta)) {
       this.resize()
       this.partner?.resize()
     }
