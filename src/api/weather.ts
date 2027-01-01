@@ -21,10 +21,11 @@ interface Response {
   current: { temperature_2m: number; wind_speed_10m: number; weather_code: number; cloud_cover: number }
 }
 
+// 坐标只精确到一公里左右：天气用不着更细，也免得把住址发出去
 // 使用限制：非商用，每天少于 1 万次，须署名
 export async function fetchWeather([lng, lat]: City['center'], signal: AbortSignal): Promise<Weather> {
   const { elevation, current } = await fetchJson<Response>(
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}` +
       '&current=temperature_2m,weather_code,wind_speed_10m,cloud_cover',
     signal,
   )

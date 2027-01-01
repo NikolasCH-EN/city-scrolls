@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PosterData } from '../poster/data'
+import type { Signet } from '../poster/signet'
 import { makePoster, TEMPLATES } from '../poster/templates'
 import type { Stage } from '../scene/stage'
 import { useText } from '../i18n'
 import CloseIcon from './CloseIcon'
+import SignetInput from './SignetInput'
 
-export default function PosterDialog({ stage, data, onClose }: { stage: Stage; data: PosterData; onClose: () => void }) {
+interface Props {
+  stage: Stage
+  data: PosterData
+  signet: Signet
+  onSignet: (signet: Signet) => void
+  housed: boolean // 画的是自己家，可以标出来
+  onClose: () => void
+}
+
+export default function PosterDialog({ stage, data, signet, onSignet, housed, onClose }: Props) {
   const { t } = useText()
   const dialog = useRef<HTMLDialogElement>(null)
   const [snapshot] = useState(data) // 打开期间时间和天气可能刷新，海报以打开那一刻为准
@@ -14,7 +25,19 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const urls = useRef<string[]>([])
-  const image = images[template.id]
+  const [marked, setMarked] = useState(false)
+  // 名字停笔以后再重画
+  const [stamped, setStamped] = useState(signet)
+  useEffect(() => {
+    const timer = setTimeout(() => setStamped(signet), 450)
+    return () => clearTimeout(timer)
+  }, [signet])
+  const version = `${template.id} ${stamped.text.trim() && `${stamped.kind} ${stamped.text}`} ${marked}`
+  const image = images[version]
+  // 新的还没画好时先留着旧的，不闪
+  const shown = useRef<{ id: string; url: string }>(null)
+  if (image) shown.current = { id: template.id, url: image }
+  const visible = image ?? (shown.current?.id === template.id && !error ? shown.current.url : undefined)
 
   useEffect(() => {
     dialog.current!.showModal()
@@ -26,12 +49,12 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
     const controller = new AbortController()
     const { signal } = controller
     setError('')
-    makePoster(stage, template, snapshot).then(
+    makePoster(stage, template, { ...snapshot, signet: stamped, home: marked ? t.homeTag : undefined }).then(
       (blob) => {
         if (signal.aborted) return
         const url = URL.createObjectURL(blob)
         urls.current.push(url)
-        setImages((all) => ({ ...all, [template.id]: url }))
+        setImages((all) => ({ ...all, [version]: url }))
       },
       (e) => {
         if (!signal.aborted) {
@@ -41,7 +64,7 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
       },
     )
     return () => controller.abort()
-  }, [template, attempt])
+  }, [version, attempt])
 
   return (
     <dialog
@@ -54,8 +77,8 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
         <div
           className="relative grid h-[min(82dvh,46rem)] w-[min(60vw,46rem)] place-items-center overflow-hidden max-sm:h-[52dvh] max-sm:w-full"
         >
-          {image ? (
-            <img src={image} alt={t.posterAlt(snapshot.place, t.formats[template.id])} className="absolute inset-0 size-full object-contain" />
+          {visible ? (
+            <img src={visible} alt={t.posterAlt(snapshot.place, t.formats[template.id])} className="absolute inset-0 size-full object-contain" />
           ) : (
             <div role="status" className="px-6 text-center text-sub">
               {error || t.framing}
@@ -89,6 +112,14 @@ export default function PosterDialog({ stage, data, onClose }: { stage: Stage; d
                 {t.formats[f.id]}
               </button>
             ))}
+          </div>
+          <div className="mt-4 grid gap-2">
+            <SignetInput signet={signet} onChange={onSignet} />
+            {housed && (
+              <button className="chip" aria-pressed={marked} title={t.markHomeHint} onClick={() => setMarked((on) => !on)}>
+                {t.markHome}
+              </button>
+            )}
           </div>
           <p className="mt-4 text-xs leading-relaxed text-sub">
             {t.pixels(template.width, template.height)}

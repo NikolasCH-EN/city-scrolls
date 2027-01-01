@@ -73,7 +73,7 @@ export default function InfoPanel({ city, weather, article, stats, drawing, onCl
               </>
             )}
             <Fact label={t.coordinates} wide>
-              {formatCoords(city.center, lang)}
+              {formatCoords(city, lang)}
             </Fact>
           </dl>
           <div className="mt-5 leading-relaxed">

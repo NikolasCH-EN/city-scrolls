@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { City } from '../data/cities'
-import type { CityData, Ground, Point } from './data'
+import { NEAR, type CityData, type Ground, type Point } from './data'
 import { KIND, LANDMARK, rectangle, type Box, type Mesher } from './mesher'
 import { monumentsWith, type Suspension } from './monuments'
 
@@ -263,4 +263,14 @@ const LANDMARKS: Record<string, ((project: CityData['project']) => Landmark)[]> 
 
 const MONUMENTS = monumentsWith(suspension)
 
-export const landmarksOf = (city: City, project: CityData['project']) => [...(LANDMARKS[city.name] ?? []), ...(MONUMENTS[city.name] ?? [])].map((make) => make(project))
+/** 画某个地址一带时，有些地标在画外，要略去 */
+export const landmarksOf = (city: City, project: CityData['project']) =>
+  [...(LANDMARKS[city.name] ?? []), ...(MONUMENTS[city.name] ?? [])].flatMap((make) => {
+    let outside = false
+    const landmark = make((lng, lat) => {
+      const point = project(lng, lat)
+      outside ||= Math.max(...point.map(Math.abs)) > NEAR - 200
+      return point
+    })
+    return outside ? [] : [landmark]
+  })

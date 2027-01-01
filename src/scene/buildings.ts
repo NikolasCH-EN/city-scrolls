@@ -101,7 +101,7 @@ export function buildCity(data: CityData, city: City, ground: Ground, budget: nu
       tallest = Math.max(tallest, height)
       const distance = Math.hypot(x, z)
       const seed = accent(x, z) || isPalace ? LANDMARK + random * 0.02 : 0.05 + random * 0.9
-      const score = ((height * Math.sqrt(area)) / (500 + distance)) * (0.5 + random) * (seed > 0.96 ? 100 : 1)
+      const score = ((height * Math.sqrt(area)) / (500 + distance)) * (0.5 + random) * (seed > 0.96 || (city.home && distance < 400) ? 100 : 1) // 自己家附近再小的房子也要画
       all.push({ rings, x, z, area, seed, height, lifted, palace: isPalace, distance, score })
     })
   }

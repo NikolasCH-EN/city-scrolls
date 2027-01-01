@@ -42,7 +42,7 @@ button:disabled {
 /* 题款：竖排，自右向左，字周围留一圈纸色 */
 .colophon {
   writing-mode: vertical-rl;
-  text-shadow: 0 0 10px var(--paper), 0 0 4px var(--paper);
+  text-shadow: 0 0 14px var(--paper), 0 0 9px var(--paper), 0 0 5px var(--paper), 0 0 2px var(--paper);
 }
 /* 画完以后才题款：竖着写下来，再依次盖印 */
 .colophon.drawing {

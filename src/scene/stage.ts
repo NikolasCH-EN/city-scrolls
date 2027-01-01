@@ -19,6 +19,7 @@ import { foliageOf, type Season } from './season'
 import { STYLES, type Style } from './styles'
 import { sphereAt } from './sky'
 import { sunAt, toDate } from './sun'
+import { KIND, LANDMARK } from './mesher'
 import { heightAt, terrainMesh } from './terrain'
 import type { View } from './views'
 import type { Model, Reply, Request } from './worker'
@@ -122,6 +123,7 @@ export class Stage {
   private ride: { flight: Flight; home: THREE.Vector3; level: boolean } | null = null // 骑鹤
   private canopy: Ground = () => -1e4
   private breadth = 1 // 城市取景的远近
+  private home: { from: number; seeds: Float32Array; sizes: Int8Array; top: THREE.Vector3 } | null = null // 染成朱红的那栋楼
   /** 骑鹤时停在半空，例如正在装裱 */
   hover = false
   private quality = new Quality()
@@ -158,6 +160,8 @@ export class Stage {
   onScroll: ((scroll: Handscroll) => void) | null = null
   /** 观星时每画一帧之后调用，星名跟着天转 */
   onSky: (() => void) | null = null
+  /** 每画一帧之后调用，画上的标签跟着动 */
+  onView: (() => void) | null = null
   /** 检测页用：转动时每画一帧报告一次与上一帧的间隔 */
   onFrame: ((delta: number) => void) | null = null
 
@@ -259,6 +263,9 @@ export class Stage {
         if ('error' in data) return reject(new Error(data.error))
         this.transition(() => {
           this.install(data.model)
+          this.controls.minDistance = city.home ? 300 : 700
+          if (city.home) this.settleHome()
+          this.resize()
           const view = this.clearSight(commit())
           this.uniforms.uDraw.value = paint ? 0 : 1
           this.haste = 1
@@ -274,8 +281,96 @@ export class Stage {
     })
   }
 
+  private get buildings() {
+    return (this.model.children[1] as THREE.Mesh<THREE.BufferGeometry>).geometry.attributes
+  }
+
+  /** 把第 vertex 个顶点所在的楼染成朱红，原来那栋恢复原样。同一栋楼的顶点挨在一起，种子相同 */
+  private claim(vertex: number): boolean {
+    const { info, face, position } = this.buildings
+    const [i, f] = [info.array as Float32Array, face.array as Int8Array]
+    const kind = Math.floor(i[vertex * 4 + 3])
+    if (kind === KIND.deck) return false
+    const refresh = (from: number, count: number) => {
+      for (const attribute of [info, face] as THREE.BufferAttribute[]) {
+        attribute.addUpdateRange(from * 4, count * 4)
+        attribute.needsUpdate = true
+      }
+    }
+    if (this.home) {
+      const { from, seeds, sizes } = this.home
+      seeds.forEach((seed, k) => (i[(from + k) * 4 + 3] = seed))
+      sizes.forEach((size, k) => (f[(from + k) * 4 + 3] = size))
+      refresh(from, seeds.length)
+    }
+    const seedAt = (v: number) => i[v * 4 + 3] % 1
+    const seed = seedAt(vertex)
+    const same = (v: number) => Math.abs(seedAt(v) - seed) < 1e-5
+    let [from, to] = [vertex, vertex + 1]
+    while (from > 0 && same(from - 1)) from--
+    while (to < info.count && same(to)) to++
+    const list = Array.from({ length: to - from }, (_, k) => from + k)
+    const box = new THREE.Box3()
+    for (const v of list) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, v))
+    const top = box.getCenter(new THREE.Vector3()).setY(box.max.y)
+    this.home = { from, seeds: Float32Array.from(list, (v) => i[v * 4 + 3]), sizes: Int8Array.from(list, (v) => f[v * 4 + 3]), top }
+    for (const v of list) {
+      i[v * 4 + 3] = Math.floor(i[v * 4 + 3]) + LANDMARK
+      f[v * 4 + 3] = 127
+    }
+    refresh(from, list.length)
+    this.wake()
+    return true
+  }
+
+  /** 画的是某个地址时，先认定正中间的那栋楼；正中间没有，就找 150 米内最近的 */
+  private settleHome() {
+    const { position, info, face } = this.buildings
+    const [p, i, f] = [position.array, info.array, face.array]
+    let [inside, high, nearest, close] = [-1, -Infinity, -1, 150]
+    for (let v = 0; v < position.count; v += 3) {
+      const [ax, az, bx, bz, cx, cz] = [p[v * 3], p[v * 3 + 2], p[v * 3 + 3], p[v * 3 + 5], p[v * 3 + 6], p[v * 3 + 8]]
+      const far = Math.hypot(ax, az)
+      if (far > 400 || Math.floor(i[v * 4 + 3]) === KIND.deck) continue
+      if (far < close) [nearest, close] = [v, far]
+      if (f[v * 4 + 1] < 20 || p[v * 3 + 1] <= high) continue
+      const sides = [ax * bz - bx * az, bx * cz - cx * bz, cx * az - ax * cz]
+      if (sides.every((s) => s >= 0) || sides.every((s) => s <= 0)) [inside, high] = [v, p[v * 3 + 1]]
+    }
+    const found = inside >= 0 ? inside : nearest
+    if (found >= 0) this.claim(found)
+  }
+
+  /** 点画面上的一处（像素），把那栋楼认作自己家。没点到楼时返回 false */
+  pickHome(x: number, y: number): boolean {
+    if (this.scroll || this.bare.now > 0.01) return false
+    const { clientWidth: width, clientHeight: height } = this.container
+    const caster = new THREE.Raycaster()
+    caster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), this.camera)
+    const [hit] = caster.intersectObject(this.model.children[1], false)
+    return hit?.faceIndex != null && this.claim(hit.faceIndex * 3)
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement
+  }
+  /** 有没有认定自己家 */
+  get housed(): boolean {
+    return this.home !== null
+  }
+
+  /** 自己家的楼顶在画面的哪里，0~1；没有认定或在镜头后面时为 null */
+  get homeSpot(): { x: number; y: number } | null {
+    if (!this.home || this.scroll || this.sight || this.bare.now > 0.6) return null
+    const p = this.home.top.clone().setY(this.home.top.y + 4).applyMatrix4(this.camera.matrixWorldInverse)
+    if (p.z > -10) return null
+    p.applyMatrix4(this.camera.projectionMatrix)
+    return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } : null
+  }
+
   private clear() {
     this.living.clear()
+    this.home = null
     for (const group of [this.model, this.shadows]) {
       group.removeFromParent()
       group.traverse((o) => {
@@ -746,6 +841,8 @@ export class Stage {
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
     this.frameTo(Math.floor(width * ratio), Math.floor(height * ratio), height)
+    // 手机下半屏是按钮，把自己家往上挪一点，别被挡住
+    if (this.home && width < height && !this.ride && !this.sight) this.camera.setViewOffset(width, height, 0, height * 0.13, width, height)
     this.scroll?.resize(width / height)
   }
 
@@ -755,6 +852,7 @@ export class Stage {
     const scale = height / cssHeight
     this.uniforms.uScale.value = scale
     this.uniforms.uPixel.value.set(1 / width, 1 / height).multiplyScalar(Math.max(1, scale * 0.85))
+    this.camera.clearViewOffset()
     this.camera.aspect = width / height
     this.uniforms.uMetre.value = height / scale / TALL
     if (this.scroll) {
@@ -768,19 +866,20 @@ export class Stage {
     this.camera.updateProjectionMatrix()
   }
 
-  /** 按指定像素尺寸重画当前视角，用于海报 */
-  capture(width: number, height: number): HTMLCanvasElement {
+  /** 按指定像素尺寸重画当前视角，用于海报；home 是自己家在这张图上的位置 */
+  capture(width: number, height: number): { picture: HTMLCanvasElement; home: { x: number; y: number } | null } {
     if (!this.ready) throw new Error('画面还没有准备好')
     this.finish()
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(width, height, false)
     this.frameTo(width, height, 900)
     this.render()
-    const canvas = this.copy()
+    const picture = this.copy()
+    const home = this.homeSpot
     this.resize()
     this.render()
     this.quality.reset()
-    return canvas
+    return { picture, home }
   }
 
   /** 天气立刻到位，不渐变 */
@@ -902,5 +1001,6 @@ export class Stage {
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.screen, camera)
     this.renderer.render(this.living.overlay, camera)
+    this.onView?.()
   }
 }

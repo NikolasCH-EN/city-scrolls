@@ -93,6 +93,31 @@ const zh = {
   momentHint: (city: string) => `${city}现在的时间`,
   localTime: '当地时间',
 
+  home: '我家',
+  homeHint: '以一个地址为中心作画，用朱砂点出自己家',
+  homeTag: '吾家',
+  homeLabel: '搜索地址',
+  homePlaceholder: '例如：成都玉林东路',
+  homeResults: '找到的地址',
+  homeCredit: '地址来自 © OpenStreetMap。选附近的就行，画好以后可以点选是哪一栋',
+  homePrivacy: '写上城市和路名，门牌号多半搜不到。地址只发给 OpenStreetMap 搜这一次，不保存，也不会写在画上',
+  homeNotFound: '没有找到。换成城市加路名，或者附近的地铁站、学校试试',
+  homePick: '朱红的那栋是你家吗？不是的话，点一下对的那栋',
+  homeMissing: '这里的地图上没有画楼。拖动画面找一找，点一下离你家最近的那栋',
+  homeSettled: '就是它',
+  markHome: '标出吾家',
+  markHomeHint: '在自己家的楼顶写一个小签。要发给别人看时，想好再标',
+  locate: '用当前位置',
+  locating: '正在定位',
+  locateFailed: '没有取到位置。请在浏览器里允许定位，或者直接搜地址',
+  preparing: '正在备纸',
+  search: '搜索',
+  signet: '私章',
+  signetLabel: '私章上刻的名字',
+  signetHint: '刻一方私章，写名字',
+  signetKind: '刻法',
+  signetKinds: { zhu: ['朱文', '红字，印底留白'], bai: ['白文', '白字，印底朱红'] },
+
   searchPlaceholder: '搜索任意城市',
   searchLabel: '搜索城市',
   searching: '正在搜索',
@@ -212,10 +237,10 @@ const en: typeof zh = {
   painting: (city) => `${city} as a three-dimensional Chinese painting. Drag to rotate`,
   drawing: (city) => `Painting ${city}`,
   skip: 'Skip',
-  loadFailed: (city) => `Map data for ${city} didn’t load. Check your connection`,
+  loadFailed: (city) => `Map data for ${city} didn\'t load. Check your connection`,
   retry: 'Retry',
   reload: 'Reload',
-  unsupported: 'This browser can’t show 3D graphics. Try a recent version of Chrome, Edge or Safari',
+  unsupported: 'This browser can\'t show 3D graphics. Try a recent version of Chrome, Edge or Safari',
   contextLost: 'The graphics card stopped responding. Reload the page',
   crashed: 'Something went wrong',
   reopen: 'Reload',
@@ -237,7 +262,7 @@ const en: typeof zh = {
   terms: [
     'Spring Equinox', 'Clear and Bright', 'Grain Rain', 'Start of Summer', 'Lesser Fullness', 'Grain in Ear',
     'Summer Solstice', 'Lesser Heat', 'Greater Heat', 'Start of Autumn', 'End of Heat', 'White Dew',
-    'Autumn Equinox', 'Cold Dew', 'Frost’s Descent', 'Start of Winter', 'Lesser Snow', 'Greater Snow',
+    'Autumn Equinox', 'Cold Dew', 'Frost\'s Descent', 'Start of Winter', 'Lesser Snow', 'Greater Snow',
     'Winter Solstice', 'Lesser Cold', 'Greater Cold', 'Start of Spring', 'Rain Water', 'Waking of Insects',
   ],
   termNow: (term) => term,
@@ -246,6 +271,31 @@ const en: typeof zh = {
   moments: { live: 'Now', dawn: 'Dawn', noon: 'Noon', dusk: 'Dusk', night: 'Night' },
   momentHint: (city) => `Current time in ${city}`,
   localTime: 'Local time',
+
+  home: 'My home',
+  homeHint: 'Paint the streets around an address and mark your home in vermilion',
+  homeTag: 'Home',
+  homeLabel: 'Search for an address',
+  homePlaceholder: 'City and street',
+  homeResults: 'Addresses found',
+  homeCredit: 'Addresses © OpenStreetMap. Anything nearby will do; you can point out the right building afterwards',
+  homePrivacy: 'Type a city and a street. The address is sent to OpenStreetMap for this one search. It is not saved and never written on the painting',
+  homeNotFound: 'Nothing found. Try the city and street name, or a station or school nearby',
+  homePick: 'Is the red building your home? If not, click the right one',
+  homeMissing: 'The map has no building here. Look around and click the one closest to your home',
+  homeSettled: 'Yes, that one',
+  markHome: 'Mark my home',
+  markHomeHint: 'Writes a small label above your home. Think twice before sharing that picture',
+  locate: 'Use my location',
+  locating: 'Finding you',
+  locateFailed: 'Could not get your location. Allow it in the browser, or search for an address',
+  preparing: 'Getting the paper ready',
+  search: 'Search',
+  signet: 'Seal',
+  signetLabel: 'Name on your seal',
+  signetHint: 'Your name, for a seal',
+  signetKind: 'How the seal is cut',
+  signetKinds: { zhu: ['Red letters', 'Red characters, open ground'], bai: ['White letters', 'White characters on solid red'] },
 
   searchPlaceholder: 'Search any city',
   searchLabel: 'Search for a city',
@@ -270,7 +320,7 @@ const en: typeof zh = {
   estimated: 'Heights estimated',
   coordinates: 'Coordinates',
   articleLoading: 'Loading summary',
-  articleFailed: 'The summary isn’t available right now.',
+  articleFailed: 'The summary isn\'t available right now.',
   articleMissing: 'Wikipedia has no English summary for this city.',
   article: 'summary',
   wikipedia: 'Wikipedia',
@@ -280,7 +330,7 @@ const en: typeof zh = {
 
   framing: 'Framing',
   frameLabel: 'Frame the painting',
-  frameFailed: 'Couldn’t create the image',
+  frameFailed: 'Couldn\'t create the image',
   format: 'Format',
   formats: { scroll: 'Hanging scroll', album: 'Album leaf', fan: 'Round fan' },
   posterAlt: (city, format) => `Preview of the ${city} poster, ${format.toLowerCase()}`,
@@ -304,7 +354,7 @@ const en: typeof zh = {
   checkAgain: 'Check again',
   copyResult: 'Copy result',
   copied: 'Copied',
-  copyFailed: 'Couldn’t copy. Take a screenshot instead',
+  copyFailed: 'Couldn\'t copy. Take a screenshot instead',
 }
 
 export type Text = typeof zh
@@ -340,8 +390,9 @@ const regions = { zh: new Intl.DisplayNames('zh-CN', { type: 'region', style: 's
 export const countryName = (code: string, lang: Lang) => 
   code === 'AE' && lang === 'zh' ? '阿联酋' : /^[A-Z]{2}$/.test(code) ? (regions[lang].of(code) ?? '') : ''
 
-export function formatCoords([lng, lat]: City['center'], lang: Lang) {
-  const [x, y] = [Math.abs(lng).toFixed(2), Math.abs(lat).toFixed(2)]
+/** 画的是自己家时只写到约十公里，免得把住址题在画上 */
+export function formatCoords({ center: [lng, lat], home }: City, lang: Lang) {
+  const [x, y] = [lng, lat].map((v) => Math.abs(v).toFixed(home ? 1 : 2))
   return lang === 'zh'
     ? `${lng < 0 ? '西经' : '东经'}${x}° ${lat < 0 ? '南纬' : '北纬'}${y}°`
     : `${y}°${lat < 0 ? 'S' : 'N'} ${x}°${lng < 0 ? 'W' : 'E'}`

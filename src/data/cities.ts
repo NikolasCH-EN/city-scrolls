@@ -17,6 +17,7 @@ export interface City {
   wiki: string // 中文维基百科条目名
   accent?: [...LngLat, radius: number] // 用朱砂点出来的地标，半径单位米
   palace?: [...LngLat, halfWidth: number, halfHeight: number] // 宫殿、寺院：这个范围内一律画成红墙瓦顶
+  home?: boolean // 画的是某个地址一带，中心那栋楼染成朱红；坐标不能写得太细
   experimental?: boolean // 搜索得到、未经人工核对的城市
 }
 

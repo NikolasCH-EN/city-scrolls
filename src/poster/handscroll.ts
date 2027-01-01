@@ -2,6 +2,7 @@ import { HALF, HEAD, MELT, REACH, SPAN, TAIL, TALL } from '../scene/handscroll'
 import { TEXT } from '../i18n'
 import type { Stage } from '../scene/stage'
 import type { PosterData } from './data'
+import { carve } from './signet'
 import { brocade, DARK, fill, FONT, loadFonts, PAPER, seal, toBlob, write } from './templates'
 
 // 引首、拖尾在网页上和导出的图里用同一套画法。长度都按画心高度 h 的比例来
@@ -72,7 +73,18 @@ export function drawTail(ctx: CanvasRenderingContext2D, d: PosterData, h: number
     ? [dated(d, d.pair.own), dated(d.pair.other, d.pair.other.place), d.pair.apart.vertical, d.style.vertical]
     : [d.when, d.term, d.coords, d.weather, d.style].filter((n) => n !== null).map((n) => n.vertical)
   notes.forEach((n, i) => write(ctx, n, right - h * (0.09 + i * 0.085), h * 0.1, h * 0.044, h * 0.68))
-  seal(ctx, d.seals[1], right - h * (0.09 + notes.length * 0.085), h * 0.1, h * 0.036, d.colors.onPaper)
+  const last = right - h * (0.09 + notes.length * 0.085)
+  const end = seal(ctx, d.seals[1], last, h * 0.1, h * 0.036, d.colors.onPaper)
+  const signet = d.signet && carve(d.signet, h * 0.085, d.colors.onPaper)
+  if (signet) {
+    ctx.save()
+    ctx.translate(last, end + h * 0.03)
+    // 外文的章是横的，和题记一样躺着盖
+    const lying = signet.width > signet.height * 1.1
+    if (lying) ctx.rotate(Math.PI / 2)
+    ctx.drawImage(signet, lying ? 0 : -signet.width / 2, lying ? -signet.height / 2 : 0)
+    ctx.restore()
+  }
   // 署名是数据的使用条件，不能省
   ctx.fillStyle = '#6a5f52'
   ctx.textAlign = 'left'

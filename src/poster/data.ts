@@ -4,6 +4,7 @@ import { cityName, countryName, formatCoords, TEXT, weatherName, type Lang } fro
 import { formatHour, lunarDate, period, toDate } from '../scene/sun'
 import { termOf, type Season } from '../scene/season'
 import type { Style } from '../scene/styles'
+import type { Signet } from './signet'
 import { hanDigits, hanNumber, hanTemperature } from './han'
 
 export interface PosterData {
@@ -18,6 +19,8 @@ export interface PosterData {
   term: Written | null // 节气；画的不是当季时不写
   weather: Written | null
   style: Written
+  signet?: Signet // 自己的私章
+  home?: string // 自己家楼顶上的小签，不标出来就没有
   credits: string[]
   japanese: boolean
   /** 双城合璧时：这座城的名字、另一座城、两地的距离 */
@@ -52,7 +55,7 @@ export function posterData({ lang, city, hour, season, weather: w, live, stars, 
   const date = toDate(city.tz, hour)
   const time = formatHour(hour)
   const lunar = lunarDate(city.tz, hour)
-  const coords = formatCoords(city.center, lang)
+  const coords = formatCoords(city, lang)
   const { index, days } = termOf(city)
   const temperature = w && `${weatherName(w.code, lang)} ${w.temperature.toFixed(0)}°C`
   const styleName = t.styles[style.id]

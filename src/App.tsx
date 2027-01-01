@@ -9,6 +9,7 @@ import InfoPanel from './components/InfoPanel'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import RideView from './components/RideView'
+import HomeTag from './components/HomeTag'
 import ScrollView from './components/ScrollView'
 import SkyView from './components/SkyView'
 import Volume from './components/Volume'
@@ -17,6 +18,7 @@ import { useAsync } from './hooks/useAsync'
 import { useMinute } from './hooks/useMinute'
 import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } from './i18n'
 import { pairData, posterData } from './poster/data'
+import type { Signet } from './poster/signet'
 import type { Stats } from './scene/buildings'
 import { festivalOf, type Show } from './scene/festival'
 import { interfaceColors, staged, type Sky } from './scene/look'
@@ -64,6 +66,7 @@ export default function App() {
   const [riding, setRiding] = useState(false) // 骑鹤
   const [painting, setPainting] = useState(false) // 骑鹤时要不要露出画法面板
   const borrowed = useRef<{ sky: Sky | null; chosen: typeof chosen | undefined }>({ sky: null, chosen: undefined }) // 为了看星改过的天气和时刻，退出时还回去
+  const [signet, setSignet] = useState<Signet>({ text: '', kind: 'zhu' }) // 私章只留到关掉网页
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const [pair, setPair] = useState<Pair | null>(null)
   const [choosing, setChoosing] = useState(false) // 正在挑另一座城
@@ -261,7 +264,7 @@ export default function App() {
   const estimated = total ? drawn.reduce((sum, s) => sum + s.estimated * s.count, 0) / total : 0
   const poster = () => {
     const live = sky === 'live' && Boolean(w || (pair?.stage && pairWeather))
-    const own = posterData({ lang, city, hour, season, weather: sky === 'live' && w ? w : null, live, stars: starry, style, estimated, colors })
+    const own = { signet, ...posterData({ lang, city, hour, season, weather: sky === 'live' && w ? w : null, live, stars: starry, style, estimated, colors }) }
     if (!pair?.stage) return own
     const other = posterData({ lang, city: pair.city, hour: pairHour, season, weather: null, live, stars: false, style, estimated, colors })
     return pairData(lang, [city, own], [pair.city, other])
@@ -295,6 +298,8 @@ export default function App() {
             stage={stage}
             partner={pair?.stage ?? null}
             data={poster()}
+            signet={signet}
+            onSignet={setSignet}
             sheet={sheet}
             silent={bare !== null && bare > 0.6}
             onListen={setListening}
@@ -310,6 +315,9 @@ export default function App() {
         )}
 
         {gazing && stage && <SkyView stage={stage} slot={slot} onClose={() => gaze(false)} />}
+        {city.home && stage && !loading && !unrolled && !gazing && brush !== 'drawing' && (
+          <HomeTag key={String(city.center)} stage={stage} slot={slot} choosing={!riding && bare === null && panel !== 'poster'} />
+        )}
         {riding && stage && (
           <RideView stage={stage} slot={slot} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
         )}
@@ -556,6 +564,9 @@ export default function App() {
             stage={stage}
             onClose={() => setPanel(null)}
             data={poster()}
+            signet={signet}
+            onSignet={setSignet}
+            housed={stage.housed}
           />
         )}
       </div>

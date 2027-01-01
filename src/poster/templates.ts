@@ -1,6 +1,7 @@
 import type { Stage } from '../scene/stage'
 import { isHan } from '../data/cities'
 import type { PosterData } from './data'
+import { carve, legend } from './signet'
 
 export interface Template {
   id: 'scroll' | 'album' | 'fan'
@@ -97,14 +98,37 @@ export function brocade(ctx: CanvasRenderingContext2D, x: number, y: number, w: 
   ctx.restore()
 }
 
+/** 盖私章，x、y 是左下角 */
+function stamp(ctx: CanvasRenderingContext2D, d: PosterData, x: number, y: number, size: number, colors: [string, string]) {
+  const made = d.signet && carve(d.signet, size, colors, colors === d.colors.onPicture ? d.colors.paper : undefined)
+  if (made) ctx.drawImage(made, x, y - size)
+}
+
+/** 自己家楼顶上的小签，x、y 是签脚 */
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, [background, color]: [string, string]) {
+  const upright = isHan(text)
+  ctx.font = `600 ${size}px ${FONT}`
+  const [w, h] = upright ? [size * 1.5, size * (text.length * 1.12 + 0.6)] : [ctx.measureText(text).width + size * 0.9, size * 1.6]
+  const top = y - size * 1.5 - h
+  ctx.fillStyle = background
+  ctx.fillRect(x - size * 0.05, y - size * 1.5, size * 0.1, size * 1.5)
+  ctx.beginPath()
+  ctx.roundRect(x - w / 2, top, w, h, size * 0.14)
+  ctx.fill()
+  ctx.fillStyle = color
+  if (upright) return void column(ctx, text, x, top + size * 0.3, size, h)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x, top + h / 2)
+}
+
 /** 直接题在画上的字，周围衬一圈画面底色 */
 function onPicture(ctx: CanvasRenderingContext2D, d: PosterData, draw: () => void) {
   ctx.save()
   ctx.shadowColor = d.colors.paper
-  ctx.shadowBlur = 26
+  ctx.shadowBlur = 30
   ctx.fillStyle = d.colors.ink
-  draw()
-  draw() // 叠一遍，衬底更实
+  for (let i = 0; i < 3; i++) draw() // 叠几遍，衬底更实
   ctx.restore()
 }
 
@@ -141,6 +165,7 @@ const scroll: Template = {
     })
     end = seal(ctx, d.seals[0], x + w - 150, end + 36, 66, d.colors.onPicture)
     seal(ctx, d.seals[1], x + w - 150, end + 22, 48, d.colors.onPicture)
+    stamp(ctx, d, x + 64, y + h - 64, 168, d.colors.onPicture)
   },
 }
 
@@ -155,6 +180,7 @@ const album: Template = {
     brocade(ctx, 0, 0, this.width, this.height)
     fill(ctx, PAPER, 100, 100, 3000, 1800)
     ctx.drawImage(picture, 160, 160)
+    stamp(ctx, d, 224, 1776, 168, d.colors.onPicture)
     // 右页：界栏里竖排题记
     const lines = [d.title, d.subtitle, d.when.vertical, d.term?.vertical ?? '', d.coords.vertical, d.weather?.vertical ?? '', d.style.vertical].filter(Boolean)
     const [left, right, top, bottom] = [2240, 3040, 160, 1710]
@@ -216,6 +242,7 @@ const fan: Template = {
     const notes = [d.when.horizontal, d.coords.horizontal, d.term?.horizontal, [d.weather?.horizontal, d.style.horizontal].filter(Boolean).join('　')].filter((s) => s !== undefined)
     notes.forEach((text, i) => ctx.fillText(text, 2200, 2610 - (notes.length - 1 - i) * 70, 900))
     seal(ctx, d.seals[0], 206 + width + 90, 2390, 58, d.colors.onPaper)
+    stamp(ctx, d, 206 + width + 150, 2532, 136, d.colors.onPaper)
   },
 }
 
@@ -225,12 +252,14 @@ export const TEMPLATES = [scroll, album, fan]
 export async function loadFonts(d: PosterData) {
   if (d.pair) await loadFonts(d.pair.other)
   const written = [d.when, d.term, d.coords, d.weather, d.style, d.pair?.apart].flatMap((w) => (w ? [w.vertical, w.horizontal] : []))
-  await document.fonts.load(`600 100px ${FONT}`, [d.title, d.place, d.subtitle, ...d.seals, ...d.credits, ...written].join('')).catch(() => {})
+  const signet = d.signet ? (legend(d.signet.text)?.lines ?? []) : []
+  await document.fonts.load(`600 100px ${FONT}`, [d.title, d.place, d.subtitle, ...d.seals, ...d.credits, ...written, ...signet, d.home ?? ''].join('')).catch(() => {})
 }
 
 export async function makePoster(stage: Stage, template: Template, d: PosterData): Promise<Blob> {
   await loadFonts(d)
-  const picture = stage.capture(...template.picture)
+  const { picture, home } = stage.capture(...template.picture)
+  if (home && d.home) label(picture.getContext('2d')!, d.home, home.x * picture.width, home.y * picture.height, picture.height * 0.016, d.colors.onPicture)
   const canvas = document.createElement('canvas')
   canvas.width = template.width
   canvas.height = template.height

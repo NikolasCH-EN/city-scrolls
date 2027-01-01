@@ -3,6 +3,7 @@ import { searchCity } from '../api/nominatim'
 import { CITIES, type City } from '../data/cities'
 import { cityName, countryName, useText } from '../i18n'
 import { chineseHour, formatHour, localHour } from '../scene/sun'
+import HomeSearch from './HomeSearch'
 
 function matchLocal(query: string): City[] {
   const q = query.trim().toLowerCase()
@@ -27,7 +28,8 @@ export default function CityPicker({ onSelect, onClose }: Props) {
   const [remote, setRemote] = useState<City[] | null>(null) // 联网搜索的结果
   const [message, setMessage] = useState('')
   const [cursor, setCursor] = useState(-1)
-  const root = useRef<HTMLFormElement>(null)
+  const [home, setHome] = useState(false) // 在“我家”那一页
+  const root = useRef<HTMLDivElement>(null)
   const request = useRef<AbortController>(null)
   const listId = useId()
   const options = remote ?? matchLocal(query)
@@ -87,15 +89,22 @@ export default function CityPicker({ onSelect, onClose }: Props) {
       : t.searchHint
 
   return (
-    <form
+    <div
       ref={root}
-      role="search"
-      onSubmit={submit}
+      onKeyDown={(e) => home && e.key === 'Escape' && onClose()}
       onBlur={(e) => {
         if (e.relatedTarget && !root.current?.contains(e.relatedTarget)) onClose()
       }}
       className="flex max-h-full flex-col panel overflow-hidden"
     >
+      <div role="group" aria-label={t.searchLabel} className="flex shrink-0 gap-1 px-2 pt-2">
+        {[false, true].map((at) => (
+          <button key={String(at)} type="button" className="chip" aria-pressed={at === home} title={at ? t.homeHint : undefined} onClick={() => setHome(at)}>
+            {at ? t.home : t.cities}
+          </button>
+        ))}
+      </div>
+      {home ? <HomeSearch onChoose={choose} /> : <form role="search" onSubmit={submit} className="flex min-h-0 flex-col">
       <input
         autoFocus
         role="combobox"
@@ -139,6 +148,7 @@ export default function CityPicker({ onSelect, onClose }: Props) {
       <p role="status" className="shrink-0 px-5 pb-3 text-xs text-sub empty:hidden">
         {message || hint}
       </p>
-    </form>
+      </form>}
+    </div>
   )
 }
