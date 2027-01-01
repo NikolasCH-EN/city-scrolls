@@ -34,6 +34,10 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 - **Follow the seasons.** Blossom, fresh green, red leaves, bare branches and winter plum follow the date in each city, the other way round south of the equator. Inscriptions name the current solar term.
 - **See it come alive.** Boats work the real waterways and lower their sails under bridges. Geese pass in formation, cooking smoke rises at dawn and dusk, and at night headlights stream along the real roads. Fireworks go up at New Year, sky lanterns at the Lantern Festival.
 - **Look up at the stars.** The stars, planets and Milky Way are where they really are above that city. The 28 lunar mansions and nearly 300 other Chinese constellations are joined up, and clicking a star tells you its name.
+- **Ride a crane.** Climb on and fly between the towers and through the clouds. Steer with the mouse, arrow keys or a finger, or let go and the crane finds its own way around the city.
+- **Paint the streets around your home.** Search for your street and the building is marked in cinnabar red. If the wrong one is red, click yours.
+- **Carve your own seal.** Type a name, in Chinese or Latin letters, and stamp it in red or white characters on anything you save.
+- **Hang it on the wall.** Full screen with no buttons, following the real time, weather, season and festivals, with a wooden frame if you like. Good for a spare screen or a TV. Add `#hang` to the address to start this way.
 - **Watch it being painted.** Ink outlines come first, then washes of colour, then the inscription and the seal. Skip ahead whenever you like.
 - **See the land underneath.** Slide the buildings away until only hills and rivers are left, then bring them back.
 - **Unroll a handscroll.** Drag from right to left through a continuous painting of the city, with a title panel at the start and a dated colophon at the end, or let it unroll by itself.
@@ -68,6 +72,12 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 <img src="docs/images/lanterns.jpg" alt="Sky lanterns rising over the Forbidden City at night, with headlights on the avenues" width="100%">
 </div>
 
+## On a crane's back
+
+<div align="center">
+<img src="docs/images/crane.jpg" alt="A traveller in a straw hat riding a crane towards Victoria Harbour at dusk" width="100%">
+</div>
+
 ## Under the stars
 
 <div align="center">
@@ -94,6 +104,18 @@ Two cities can share one scroll. Here, Chongqing on the right and London on the 
 <img src="docs/images/posters.jpg" alt="Three formats: Hong Kong hanging scroll, San Francisco album leaf, Paris round fan" width="100%">
 </div>
 
+Your own street, with your own seal. This one is 221B Baker Street:
+
+<div align="center">
+<img src="docs/images/home.jpg" alt="Album leaf of London around Baker Street, with a red Home tag and a seal reading Sherlock Holmes" width="100%">
+</div>
+
+## On the wall
+
+<div align="center">
+<img src="docs/images/hang.jpg" alt="Chongqing in drizzle, filling the screen inside a wooden frame with green silk matting" width="100%">
+</div>
+
 ## Interface
 
 | Desktop | Phone |
@@ -107,7 +129,7 @@ Two cities can share one scroll. Here, Chongqing on the right and London on the 
 - [x] **The long scroll**: unroll the city sideways as one continuous painting, and save it whole
 - [x] **Showpieces**: cities painted stroke by stroke, the land without its buildings, the skyline played on a guqin, rain and river sounds, two cities in one scroll
 - [x] **Heaven and earth**: seasons and solar terms, boats, geese, smoke, traffic and fireworks, the real night sky with the Chinese constellations
-- [ ] **Step inside**: ride a crane, paint your own home, personal seals, wall-art mode
+- [x] **Step inside**: ride a crane, paint the streets around your home, personal seals, wall-art mode
 - [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
 - [ ] **The lost city**: Tang-dynasty Chang'an and its 108 wards
 
@@ -137,6 +159,12 @@ This is a painting, not a survey:
 - Landmarks such as the Eiffel Tower, Hongyadong and the Sydney Opera House are modelled as sketches.
 - Boats, birds and the lights of traffic are imagined. The waterways and roads they follow are real.
 - In very dense cities some buildings are left out, more of them with distance.
+
+## Your address
+
+- An address you search for goes to Nominatim, the OpenStreetMap search service, to find it on the map. The page does not save it, put it in the link or write it on the painting.
+- Map and elevation tiles are then downloaded for that area, so those services can tell roughly which area you are viewing. Weather and the city name are looked up with coordinates rounded to about a kilometre.
+- Saved pictures do not point out your home unless you turn that on. The picture still shows your neighbourhood, so think about who you share it with.
 
 ## Data and credits
 
