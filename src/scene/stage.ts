@@ -4,7 +4,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Atmosphere } from '../api/weather'
 import type { City } from '../data/cities'
 import type { Ground } from './data'
+import { Cranes } from './crane'
 import { FAR, NEAR } from './data'
+import { direction, Flight, readCanopy } from './flight'
 import { HALF, Handscroll, GAP, MELT, SPAN, TALL } from './handscroll'
 import { between, tintAt } from './look'
 import type { Show } from './festival'
@@ -36,6 +38,7 @@ const { lerp, degToRad, radToDeg } = THREE.MathUtils
 const SHADOW_HALF = 3400
 const FLIGHT = 2600
 const PAINTING = 7000 // 落笔成画要多久
+const LENS = 40 // 镜头前多近的东西不画；骑鹤时鹤就在眼前，要小得多
 const IDLE_INTERVAL = 30 // 镜头不动时只有水和云在慢慢动，约 30 帧就够，省电
 
 // 靠左行驶的国家和地区，按时区认
@@ -47,11 +50,6 @@ const KEEP_LEFT = new RegExp(
     'America/(Jamaica|Barbados|Port_of_Spain|Nassau|Guyana|Paramaribo|Antigua|Dominica|Grenada|St_Kitts|St_Lucia|St_Vincent|Anguilla|Montserrat|Tortola|St_Thomas|Cayman|Grand_Turk)',
   ].join('|')})$`,
 )
-
-const direction = (azimuth: number, altitude: number) => {
-  const [a, h] = [degToRad(azimuth), degToRad(altitude)]
-  return new THREE.Vector3(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h))
-}
 
 /** 每次都一样的随机数：双城合璧时，两张画布上的远山要对得上 */
 function noiseTexture() {
@@ -82,7 +80,7 @@ const makeUniforms = () => ({
   uOrigin: { value: new THREE.Vector2() }, uDisc: { value: new THREE.Vector3() }, uMetre: { value: 1 }, uJoint: { value: new THREE.Vector2() },
   uDraw: { value: 1 }, uCity: { value: 1 }, uSink: { value: 0 },
   uTraffic: { value: 0 }, uKeep: { value: 1 }, uHearth: { value: 0 }, uFire: { value: 0 }, uLamps: { value: 0 }, uFocus: { value: new THREE.Vector3() },
-  uSphere: { value: new THREE.Matrix3() }, uChart: { value: 0 }, uPicked: { value: -1 },
+  uSphere: { value: new THREE.Matrix3() }, uChart: { value: 0 }, uPicked: { value: -1 }, uPuffs: { value: 0 },
   uPixel: { value: new THREE.Vector2() }, uInverse: { value: new THREE.Matrix4() },
 })
 const PAINT = {
@@ -107,7 +105,7 @@ export class Stage {
   onPainted = () => {}
   readonly modest = matchMedia('(pointer: coarse)').matches
   private readonly renderer: THREE.WebGLRenderer
-  private readonly camera = new THREE.PerspectiveCamera(28, 1, 40, 60_000) // 长焦，接近国画的平行透视
+  private readonly camera = new THREE.PerspectiveCamera(28, 1, LENS, 60_000) // 长焦，接近国画的平行透视
   private readonly controls: OrbitControls
   private readonly uniforms = makeUniforms()
   private readonly target: THREE.WebGLRenderTarget
@@ -120,6 +118,12 @@ export class Stage {
   private readonly living: Living
   readonly heavens: Heavens
   private sight: { azimuth: number; pitch: number; fov: number; home: THREE.Vector3 } | null = null // 观星时朝哪里看，以及原来的镜头位置
+  private readonly cranes: Cranes | null = null
+  private ride: { flight: Flight; home: THREE.Vector3; level: boolean } | null = null // 骑鹤
+  private canopy: Ground = () => -1e4
+  private breadth = 1 // 城市取景的远近
+  /** 骑鹤时停在半空，例如正在装裱 */
+  hover = false
   private quality = new Quality()
   private partner: Stage | null = null // 双城合璧时接在左边的另一座城
   private asleep = false // 作为第二座城还没露面时，不占画布的显存
@@ -209,6 +213,7 @@ export class Stage {
     this.living = new Living(this.uniforms, this.scene, this.modest)
     this.heavens = new Heavens(this.uniforms)
     this.living.overlay.add(this.heavens.group)
+    if (!led) this.cranes = new Cranes(this.uniforms, this.scene, this.living.overlay, this.modest)
     this.heavens.group.renderOrder = -1
 
     this.observer = new ResizeObserver(() => {
@@ -284,7 +289,7 @@ export class Stage {
     }
   }
 
-  private install({ height, buildings, trees, nearMask, farMask, peak, towers, wet, life }: Model) {
+  private install({ height, buildings, trees, nearMask, farMask, peak, towers, wet, life, canopy }: Model) {
     this.clear()
     Object.assign(this, { towers, wet })
     this.peak = peak
@@ -294,6 +299,7 @@ export class Stage {
     this.uniforms.uNear.value = maskTexture(nearMask)
     this.uniforms.uFar.value = maskTexture(farMask)
     this.ground = heightAt(height)
+    this.canopy = readCanopy(canopy)
 
     const mesh = terrainMesh(height)
     const terrain = new THREE.BufferGeometry()
@@ -341,6 +347,7 @@ export class Stage {
   setScene({ city, style, hour, atmosphere, season, show }: Scene) {
     const { uniforms: u } = this
     this.look = city.look
+    this.breadth = city.zoom ?? 1
     this.tuning = tuningOf(city)
     const { azimuth, altitude } = sunAt(city, hour)
     const tint = tintAt(style, altitude, azimuth < 180)
@@ -656,8 +663,57 @@ export class Stage {
     this.wake()
   }
 
+  /** 楼顶或地面有多高；见山时楼沉到地下，就只剩地面 */
+  private readonly clearance: Ground = (x, z) => Math.max(this.ground(x, z), this.canopy(x, z) - this.uniforms.uSink.value)
+
+  /** 骑鹤：从城边飞进来。再调用一次回到原来的地方 */
+  mount(on: boolean) {
+    if (on === (this.ride !== null) || !this.cranes) return
+    this.flight = null
+    this.hover = false
+    this.finish()
+    const { camera, controls } = this
+    if (this.ride) {
+      camera.position.copy(this.ride.home)
+      camera.up.set(0, 1, 0)
+      this.ride = null
+    } else {
+      const flight = new Flight(this.clearance, controls.target, 1550 * this.breadth ** 0.6, this.look)
+      this.ride = { flight, home: camera.position.clone(), level: matchMedia('(prefers-reduced-motion: reduce)').matches }
+      this.soar(0)
+    }
+    this.cranes.visible = on
+    if (this.ride) this.cranes.pose(this.ride.flight, this.clearance, 0)
+    camera.near = on ? 5 : LENS
+    controls.enabled = !on
+    if (!on) controls.update()
+    this.resize()
+    this.wake()
+  }
+
+  /** 骑鹤的操作：左右、上下都是 -1~1，rush 是加快 */
+  steer(turn: number, rise: number, rush: boolean) {
+    if (this.ride) Object.assign(this.ride.flight, { turn, rise, rush })
+  }
+
+  /** 鹤往前飞一步，镜头跟上 */
+  private soar(seconds: number) {
+    const { camera, ride } = this
+    if (!ride) return
+    const { flight } = ride
+    if (seconds) {
+      flight.tick(seconds)
+      this.cranes!.pose(flight, this.clearance, seconds)
+    }
+    camera.position.copy(flight.camera)
+    // 转弯时镜头跟着侧一点；系统设了减少动态效果就保持水平
+    const ahead = direction(flight.heading, 0)
+    camera.up.set(0, 1, 0).applyAxisAngle(ahead, ride.level ? 0 : degToRad(flight.bank * 0.28))
+    camera.lookAt(flight.aim)
+  }
+
   flyTo(view: View) {
-    if (this.sight) return
+    if (this.sight || this.ride) return
     this.flight = { from: this.camera.position.clone(), to: this.positionOf(this.clearSight(view)), start: performance.now() }
   }
 
@@ -707,7 +763,8 @@ export class Stage {
       this.uniforms.uDisc.value.set(HALF * 2 * perMetre * 0.23, (height / scale) * 0.84, (height / scale) * 0.045)
     }
     // 竖屏时拉宽视角，避免两侧被裁掉太多
-    this.camera.fov = this.sight?.fov ?? (this.camera.aspect < 1 ? 42 : 28)
+    const [tall, wide] = this.ride ? [64, 46] : [42, 28]
+    this.camera.fov = this.sight?.fov ?? (this.camera.aspect < 1 ? tall : wide)
     this.camera.updateProjectionMatrix()
   }
 
@@ -749,7 +806,8 @@ export class Stage {
     const { uDraw } = this.uniforms
     const painting = uDraw.value < 1
     this.controls.autoRotate = this.spinning && !painting
-    const moving = painting || bare.now !== bare.to || (scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil)
+    const soaring = this.ride !== null && !this.hover
+    const moving = painting || soaring || bare.now !== bare.to || (scroll ? scroll.speed !== 0 || scroll.playing || now < this.busyUntil : this.flight !== null || this.controls.autoRotate || now < this.busyUntil)
     if (!moving && delta < IDLE_INTERVAL) return
     this.last = now
     if (moving && this.quality.tick(delta)) {
@@ -777,6 +835,12 @@ export class Stage {
       this.uniforms.uTime.value = now / 1000
       this.render()
       this.onSky?.()
+      return
+    }
+    if (this.ride) {
+      if (soaring) this.soar(Math.min(delta, 100) / 1000)
+      this.uniforms.uTime.value = now / 1000
+      this.render()
       return
     }
     if (this.flight) {

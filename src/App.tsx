@@ -8,6 +8,7 @@ import Controls from './components/Controls'
 import InfoPanel from './components/InfoPanel'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
+import RideView from './components/RideView'
 import ScrollView from './components/ScrollView'
 import SkyView from './components/SkyView'
 import Volume from './components/Volume'
@@ -60,6 +61,8 @@ export default function App() {
   const [touring, setTouring] = useState(false)
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
   const [gazing, setGazing] = useState(false) // 观星
+  const [riding, setRiding] = useState(false) // 骑鹤
+  const [painting, setPainting] = useState(false) // 骑鹤时要不要露出画法面板
   const borrowed = useRef<{ sky: Sky | null; chosen: typeof chosen | undefined }>({ sky: null, chosen: undefined }) // 为了看星改过的天气和时刻，退出时还回去
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const [pair, setPair] = useState<Pair | null>(null)
@@ -132,6 +135,8 @@ export default function App() {
           setGazing(false)
           giveBack()
           stage.gaze(false)
+          setRiding(false)
+          stage.mount(false)
           setBrush(paint ? 'drawing' : null)
         })
         const { current } = latest // 观星借用的时刻已经还回去
@@ -162,8 +167,10 @@ export default function App() {
   useEffect(() => {
     if (!stage || (!atmosphere && weather.loading)) return
     // 天气没取到时当作晴天
-    ambience.current?.set(sceneryOf(atmosphere ?? { kind: 'clear', strength: 0, cloud: 0 }, stage.wet, sky === 'live' && w ? w.wind : null))
-  }, [sounding, atmosphere, stage, stats, sky, w, weather.loading])
+    const scenery = sceneryOf(atmosphere ?? { kind: 'clear', strength: 0, cloud: 0 }, stage.wet, sky === 'live' && w ? w.wind : null)
+    if (riding) Object.assign(scenery, { wind: Math.min(1, scenery.wind + 0.35), water: scenery.water * 0.5 }) // 耳边的风声
+    ambience.current?.set(scenery)
+  }, [sounding, riding, atmosphere, stage, stats, sky, w, weather.loading])
 
   const moving = (turning || touring) && panel !== 'poster'
   useEffect(() => {
@@ -221,6 +228,24 @@ export default function App() {
       } else giveBack()
     })
   }
+  function fly(on: boolean) {
+    if (!stage || on === riding) return
+    setTurning(false)
+    setTouring(false)
+    setPanel(null)
+    dissolve(() => {
+      if (on && gazing) giveBack()
+      setGazing(false)
+      stage.gaze(false)
+      stage.mount(on)
+      setRiding(on)
+      setPainting(false)
+      setBrush(null)
+    })
+  }
+  useEffect(() => {
+    if (stage) stage.hover = riding && panel === 'poster'
+  }, [stage, riding, panel])
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
   function openCheck() {
     // 检测时由检测页控制转动
@@ -285,6 +310,9 @@ export default function App() {
         )}
 
         {gazing && stage && <SkyView stage={stage} slot={slot} onClose={() => gaze(false)} />}
+        {riding && stage && (
+          <RideView stage={stage} slot={slot} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
+        )}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
           <h1 lang="zh-CN" className="flex whitespace-nowrap text-6xl leading-none tracking-[0.08em] max-md:text-[44px] short:text-3xl" style={city.name.length > 5 ? { fontSize: `clamp(22px, (100dvh - 26rem) / ${city.name.length * 1.08}, 44px)` } : undefined}>
@@ -307,7 +335,7 @@ export default function App() {
           </div>
         </header>}
 
-        {!unrolled && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
+        {!unrolled && !riding && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-none short:flex-nowrap">
           <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
             {t.cities}
           </button>
@@ -336,6 +364,9 @@ export default function App() {
           </button>
           <button className="chip disabled:opacity-45" disabled={!drawable} aria-pressed={gazing} title={t.starsHint} onClick={() => gaze(!gazing)}>
             {t.stars}
+          </button>
+          <button className="chip disabled:opacity-45" disabled={!drawable} title={t.rideHint} onClick={() => fly(true)}>
+            {t.ride}
           </button>
           <button
             className="chip disabled:opacity-45"
@@ -485,7 +516,7 @@ export default function App() {
               <Volume className="h-7 flex-1" />
             </label>
           )}
-          <Controls
+          {(!riding || painting) && <Controls
             city={city}
             style={style}
             onStyle={(next: Style) => next !== style && dissolve(() => setStyle(next))}
@@ -506,7 +537,7 @@ export default function App() {
             onMoment={pickMoment}
             hour={hour}
             onHour={setChosen}
-          />
+          />}
         </div>
 
         <p className="absolute right-2 bottom-1.5 max-w-full bg-surface/75 short:max-w-[calc(100%-1rem)] short:truncate px-1.5 py-px text-right text-[11px] leading-snug max-md:left-2 max-md:text-[10px] [&_a]:underline">

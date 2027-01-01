@@ -34,7 +34,7 @@ float shown(float dist, float slack, float soft){
   return smoothstep(-slack - soft, -slack, behind - dist) * smoothstep(.85, 1., uDraw);
 }
 `
-const place = /* glsl */ `${common}${mist}
+export const place = /* glsl */ `${common}${mist}
 uniform sampler2D uInfo;
 uniform vec3 uFocus; // 烟花天灯：第几座城、铺开多宽、地面高度
 /** 一米在画面上是多少像素 */
