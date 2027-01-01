@@ -130,8 +130,11 @@ Your own street, with your own seal. This one is 221B Baker Street:
 - [x] **Showpieces**: cities painted stroke by stroke, the land without its buildings, the skyline played on a guqin, rain and river sounds, two cities in one scroll
 - [x] **Heaven and earth**: seasons and solar terms, boats, geese, smoke, traffic and fireworks, the real night sky with the Chinese constellations
 - [x] **Step inside**: ride a crane, paint the streets around your home, personal seals, wall-art mode
+- [ ] **A fresh look**: a simpler interface that leaves more room for the painting, and new painting styles
+- [ ] **Dotting the dragon's eyes**: wake a dragon hidden in the rain clouds, a scroll that runs from dawn to midnight, a city that rises from an open book
 - [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
-- [ ] **The lost city**: Tang-dynasty Chang'an and its 108 wards
+- [ ] **Street life**: people, stalls and festivals up close, and a slider that raises the sea
+- [ ] **The grand finale**: the Yangtze from Chongqing to Shanghai in one scroll, and the lost city of Tang-dynasty Chang'an with its 108 wards
 
 Every update is listed in [CHANGELOG.md](CHANGELOG.md).
 
