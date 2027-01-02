@@ -5,7 +5,7 @@ export type Lang = 'zh' | 'en'
 
 const zh = {
   title: '城市长卷',
-  switchTo: 'English',
+  switchTo: 'EN',
   switchLabel: 'Switch to English',
   tools: '工具',
   cities: '城市',

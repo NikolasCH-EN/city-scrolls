@@ -43,7 +43,7 @@ export default function Menu({ open, onOpen, choosing, onCities, onFrame, gazing
   ]
   return (
     <nav ref={root} aria-label={t.tools} className="chrome">
-      <div className="absolute top-6 left-6 flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:top-3 max-md:left-3 max-md:p-1 short:top-2">
+      <div className="absolute top-6 left-6 flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-[429px]:*:px-2! max-[429px]:lang-en:*:px-1.5! short:top-2">
         {/* 按下时不抢焦点，否则城市列表先失焦关掉，松手又打开 */}
         <button className="chip" aria-pressed={choosing} onMouseDown={(e) => e.preventDefault()} onClick={onCities}>
           {t.cities}
@@ -60,8 +60,17 @@ export default function Menu({ open, onOpen, choosing, onCities, onFrame, gazing
         <button className="chip disabled:opacity-45" disabled={!ready} onClick={onFrame}>
           {t.frame}
         </button>
-        <button className="chip" aria-expanded={open === 'more'} onClick={() => flip('more')}>
+        <button data-more className="chip" aria-expanded={open === 'more'} onClick={() => flip('more')}>
           {t.more}
+        </button>
+        <button
+          className="chip relative before:absolute before:inset-y-2 before:-left-px before:w-px before:bg-text/22"
+          lang={lang === 'zh' ? 'en' : 'zh-CN'}
+          aria-label={t.switchLabel}
+          title={t.switchLabel}
+          onClick={onLang}
+        >
+          {t.switchTo}
         </button>
       </div>
 
@@ -95,9 +104,6 @@ export default function Menu({ open, onOpen, choosing, onCities, onFrame, gazing
             {t.volume}
             <Volume className="h-7 flex-1" />
           </label>
-          <button className="row" lang={lang === 'zh' ? 'en' : 'zh-CN'} aria-label={t.switchLabel} onClick={onLang}>
-            {t.switchTo}
-          </button>
           <button className="row" title={t.checkHint} onClick={onCheck}>
             {t.check}
           </button>

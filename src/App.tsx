@@ -324,7 +324,7 @@ export default function App() {
   /** 关掉资料卡、检测页，焦点回到打开它们的“更多” */
   function closeCard() {
     setPanel(null)
-    document.querySelector<HTMLElement>('nav [aria-expanded]:last-child')?.focus()
+    document.querySelector<HTMLElement>('[data-more]')?.focus()
   }
   const carded = panel === 'info' || panel === 'check'
   useEffect(() => {
