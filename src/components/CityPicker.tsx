@@ -19,7 +19,7 @@ function matchLocal(query: string): City[] {
 
 interface Props {
   onSelect: (city: City) => void
-  onClose: () => void
+  onClose: (keyboard: boolean) => void // 用键盘关的要把焦点还回去
 }
 
 export default function CityPicker({ onSelect, onClose }: Props) {
@@ -38,7 +38,7 @@ export default function CityPicker({ onSelect, onClose }: Props) {
   // 点到外面才关；只是切到别的窗口、点了面板里的文字时留着，已输入的字不丢
   useEffect(() => {
     const close = (e: PointerEvent) => {
-      if (e.target instanceof Element && !root.current?.contains(e.target) && !e.target.closest('nav, header')) onClose()
+      if (e.target instanceof Element && !root.current?.contains(e.target) && !e.target.closest('nav, header')) onClose(false)
     }
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
@@ -47,16 +47,16 @@ export default function CityPicker({ onSelect, onClose }: Props) {
     if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' })
   }, [cursor, listId])
 
-  function choose(city: City) {
-    onClose()
+  function choose(city: City, keyboard = false) {
+    onClose(keyboard)
     onSelect(city)
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (cursor >= 0 && options[cursor]) return choose(options[cursor])
+    if (cursor >= 0 && options[cursor]) return choose(options[cursor], true)
     if (!query.trim()) return
-    if (options.length) return choose(options[0])
+    if (options.length) return choose(options[0], true)
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -91,12 +91,12 @@ export default function CityPicker({ onSelect, onClose }: Props) {
     <div
       ref={root}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.defaultPrevented) return
         e.preventDefault() // 骑鹤、挂画也听 Esc，这一下只关面板
-        onClose()
+        onClose(true)
       }}
       onBlur={(e) => {
-        if (e.relatedTarget && !root.current?.contains(e.relatedTarget)) onClose()
+        if (e.relatedTarget && !root.current?.contains(e.relatedTarget)) onClose(false)
       }}
       className="flex max-h-full flex-col panel overflow-hidden"
     >
@@ -107,7 +107,7 @@ export default function CityPicker({ onSelect, onClose }: Props) {
           </button>
         ))}
       </div>
-      {home ? <HomeSearch onChoose={choose} /> : <form role="search" onSubmit={submit} className="flex min-h-0 flex-col">
+      {home ? <HomeSearch onChoose={(city) => choose(city)} /> : <form role="search" onSubmit={submit} className="flex min-h-0 flex-col">
       <input
         autoFocus
         role="combobox"

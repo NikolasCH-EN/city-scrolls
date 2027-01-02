@@ -42,7 +42,7 @@ button:disabled {
 /* 题款：竖排，自右向左，字周围留一圈纸色 */
 .colophon {
   writing-mode: vertical-rl;
-  text-shadow: 0 0 14px var(--paper), 0 0 9px var(--paper), 0 0 5px var(--paper), 0 0 2px var(--paper);
+  text-shadow: 0 0 14px var(--paper), 0 0 9px var(--paper), 0 0 9px var(--paper), 0 0 5px var(--paper), 0 0 5px var(--paper), 0 0 2px var(--paper);
 }
 /* 画完以后才题款：竖着写下来，再依次盖印 */
 .colophon.drawing {
@@ -81,7 +81,73 @@ button:disabled {
   }
 }
 .chip {
-  @apply shrink-0 rounded-[3px] px-2.5 py-1.5 leading-tight whitespace-nowrap hover:bg-fill aria-pressed:bg-accent aria-pressed:text-on-accent max-md:lang-en:px-1.5 max-md:lang-en:text-[13px];
+  @apply shrink-0 rounded-[3px] px-3 py-1.5 leading-tight whitespace-nowrap hover:bg-fill aria-expanded:bg-accent aria-expanded:text-on-accent aria-pressed:bg-accent aria-pressed:text-on-accent max-md:px-2.5 max-md:lang-en:px-2 max-md:lang-en:text-sm;
+}
+/* 本来就是强调色的按钮，悬停时底色不变，否则字看不见 */
+.chip.bg-accent:hover {
+  background: var(--accent);
+  opacity: 0.88;
+}
+/* 一会儿没动静，按钮退下去，只留画面 */
+.chrome {
+  transition: opacity 0.7s;
+}
+[data-quiet] .chrome {
+  @apply pointer-events-none opacity-0;
+}
+/* 案头的一格：小字在上，眼下的样子在下 */
+.desk-item {
+  @apply relative flex min-h-11.5 min-w-0 items-center gap-2.5 rounded-[3px] py-1 pr-3.5 pl-1.5 text-left leading-tight whitespace-nowrap hover:bg-fill aria-expanded:bg-fill aria-expanded:shadow-[inset_0_-2px_var(--accent)] max-md:flex-auto max-md:gap-2 max-md:px-2 max-md:lang-en:text-[13px] short:min-h-9.5;
+  &:not(:last-child) {
+    @apply shrink-0;
+  }
+  &[aria-expanded='true'] small {
+    color: inherit;
+  }
+  & small {
+    @apply block text-xs leading-tight text-sub max-md:lang-en:hidden;
+  }
+  & + & {
+    @apply pl-3.5 max-md:pl-2.5 before:absolute before:inset-y-2.5 before:-left-px before:w-px before:bg-text/22;
+  }
+}
+/* 从案头往上展开，从菜单往下展开 */
+.tray {
+  @apply absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 overflow-y-auto p-3.5 max-md:max-h-[calc(100dvh-11rem)] max-md:w-full max-md:p-3 short:max-h-[calc(100dvh-5.5rem)] short:w-max;
+  animation: unfold 0.22s ease-out;
+}
+.drop {
+  @apply absolute top-20 left-6 z-20 max-h-[calc(100dvh-7rem)] overflow-y-auto max-md:top-16 max-md:left-3 max-md:max-h-[calc(100dvh-11rem)] short:top-14 short:max-h-[calc(100dvh-5.25rem)];
+  animation: unfold 0.22s ease-out;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    margin-bottom: 0;
+  }
+}
+.card {
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5 rounded-xs text-left disabled:opacity-45;
+  & img {
+    @apply aspect-8/5 h-auto w-full rounded-xs object-cover outline -outline-offset-1 outline-text/22;
+    transition: transform 0.25s;
+  }
+  &:hover:enabled img {
+    transform: translateY(-3px);
+  }
+  &[aria-pressed='true'] img {
+    outline: 3px solid var(--accent);
+    outline-offset: 0;
+  }
+  & small {
+    @apply text-[12.5px] leading-normal text-sub;
+  }
+}
+.row {
+  @apply flex w-full justify-between rounded-[3px] px-3 py-2 text-left hover:bg-fill;
+  & span {
+    @apply text-[13px] text-sub;
+  }
 }
 /* 天上的星名 */
 .star-name {
@@ -107,7 +173,9 @@ button:disabled {
     writing-mode: vertical-rl;
   }
 }
-.panel {
+.panel,
+.tray,
+.drop {
   @apply rounded-sm bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.15),0_10px_30px_-10px_rgb(0_0_0/0.4)];
 }
 
@@ -132,15 +200,25 @@ button:disabled {
   outline: max(3px, 0.45vmin) solid #f5eedd;
 }
 .mount {
-  @apply absolute inset-x-0 top-16 bottom-32 shadow-[0_3px_18px_rgb(0_0_0/0.35)] max-md:top-14 max-md:bottom-63 max-[389px]:lang-en:bottom-69 short:top-11 short:bottom-19;
+  @apply absolute inset-x-0 top-16 bottom-26 shadow-[0_3px_18px_rgb(0_0_0/0.35)] max-md:top-24 max-md:bottom-41 short:top-11 short:bottom-19;
 }
 .picture {
-  @apply absolute inset-x-0 top-24 bottom-40 max-md:top-20 max-md:bottom-69 max-[389px]:lang-en:bottom-75 short:top-14 short:bottom-22;
+  @apply absolute inset-x-0 top-24 bottom-34 max-md:top-30 max-md:bottom-47 short:top-14 short:bottom-22;
 }
 .picture:focus-visible {
   outline: none; /* 整幅画心加描边太刺眼，位置看进度条 */
 }
 .roller {
-  @apply pointer-events-none absolute top-14 bottom-30 -left-12 z-10 w-7 rounded-sm shadow-[4px_0_14px_rgb(0_0_0/0.45)] max-md:top-12 max-md:bottom-61 max-[389px]:lang-en:bottom-67 short:top-9 short:bottom-17;
+  @apply pointer-events-none absolute top-14 bottom-24 -left-12 z-10 w-7 rounded-sm shadow-[4px_0_14px_rgb(0_0_0/0.45)] max-md:top-22 max-md:bottom-39 short:top-9 short:bottom-17;
   background: linear-gradient(90deg, #22150e, #7a5236 38%, #4a2f1f 70%, #22150e);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome,
+  .card img {
+    transition: none;
+  }
+  .tray,
+  .drop {
+    animation: none;
+  }
 }

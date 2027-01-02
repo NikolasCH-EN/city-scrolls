@@ -14,14 +14,12 @@ interface Props {
   slot: HTMLElement | null // 说明放在画面底部
   clear: boolean // 没有别的面板开着
   drawable: boolean // 画面备好了，可以装裱
-  painting: boolean // 画法与天时的面板开着没有
-  onPaint: () => void
   onFrame: () => void
   onClose: () => void
 }
 
 /** 骑鹤：按住往哪边拖就往哪边飞，松手平飞。怎么飞由 stage 管，这里只管操作 */
-export default function RideView({ stage, slot, clear, drawable, painting, onPaint, onFrame, onClose }: Props) {
+export default function RideView({ stage, slot, clear, drawable, onFrame, onClose }: Props) {
   const { t } = useText()
   const pad = useRef<HTMLDivElement>(null)
   const rein = useRef<HTMLDivElement>(null)
@@ -134,7 +132,7 @@ export default function RideView({ stage, slot, clear, drawable, painting, onPai
           <span className="size-8 rounded-full bg-accent/80" />
         </div>
       </div>
-      <nav aria-label={t.ride} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2">
+      <nav aria-label={t.ride} className="chrome absolute top-6 left-6 flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:top-3 max-md:left-3 max-md:p-1 short:top-2">
         <button className="chip" onClick={onClose}>
           {t.dismount}
         </button>
@@ -146,19 +144,11 @@ export default function RideView({ stage, slot, clear, drawable, painting, onPai
         >
           {t.rush}
         </button>
-        <button
-          className="chip"
-          aria-pressed={painting}
-          title={t.controls}
-          onClick={onPaint}
-        >
-          {t.palette}
-        </button>
         <button className="chip disabled:opacity-45" disabled={!drawable} onClick={onFrame}>
           {t.frame}
         </button>
       </nav>
-      {hint && !painting && slot && createPortal(
+      {hint && slot && createPortal(
         <p role="status" className="panel max-w-2xl px-4 py-2 text-center text-sm leading-relaxed">
           {stage.modest ? t.rideTouch : t.rideHelp}
         </p>,

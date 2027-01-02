@@ -4,8 +4,9 @@ import { atmosphereOf, fetchWeather } from './api/weather'
 import { fetchArticle } from './api/wikipedia'
 import CheckPanel from './components/CheckPanel'
 import CityPicker from './components/CityPicker'
-import Controls from './components/Controls'
+import Desk from './components/Desk'
 import InfoPanel from './components/InfoPanel'
+import Menu, { type Play } from './components/Menu'
 import Partner from './components/Partner'
 import PosterDialog from './components/PosterDialog'
 import RideView from './components/RideView'
@@ -17,6 +18,7 @@ import Volume from './components/Volume'
 import { CITIES, sealOf, type City } from './data/cities'
 import { useAsync } from './hooks/useAsync'
 import { useMinute } from './hooks/useMinute'
+import { useQuiet } from './hooks/useQuiet'
 import { cityName, initialLang, LangContext, rememberLang, TEXT, weatherName } from './i18n'
 import { pairData, posterData } from './poster/data'
 import type { Signet } from './poster/signet'
@@ -45,7 +47,7 @@ interface Pair {
   failed: boolean
 }
 
-type Panel = 'cities' | 'info' | 'poster' | 'check' | null
+type Panel = 'cities' | 'plays' | 'more' | 'info' | 'poster' | 'check' | null
 
 export default function App() {
   const [lang, setLang] = useState(initialLang)
@@ -66,7 +68,6 @@ export default function App() {
   const [unrolled, setUnrolled] = useState(false) // 横向长卷
   const [gazing, setGazing] = useState(false) // 观星
   const [riding, setRiding] = useState(false) // 骑鹤
-  const [painting, setPainting] = useState(false) // 骑鹤时要不要露出画法面板
   const [hanging, setHanging] = useState(false) // 挂画
   const [framed, setFramed] = useState(false)
   const [roaming, setRoaming] = useState(false)
@@ -86,6 +87,7 @@ export default function App() {
   const sheet = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLButtonElement>(null)
   const [stage, setStage] = useState<Stage | null>(null)
+  const quiet = useQuiet(panel !== null || choosing || loading !== null || brush === 'drawing' || (pair !== null && !pair.stage && !pair.failed))
   useMinute()
 
   const weather = useAsync(city.center.join(), (signal) => fetchWeather(city.center, signal), WEATHER_REFRESH)
@@ -247,12 +249,8 @@ export default function App() {
     setTouring(false)
     setPanel(null)
     dissolve(() => {
-      if (on && gazing) giveBack()
-      setGazing(false)
-      stage.gaze(false)
       stage.mount(on)
       setRiding(on)
-      setPainting(false)
       setBrush(null)
     })
   }
@@ -267,19 +265,13 @@ export default function App() {
     if (on) document.documentElement.requestFullscreen?.().catch(() => {}) // 苹果手机不支持，照样能挂
     else if (document.fullscreenElement) document.exitFullscreen()
     touched.current = false
-    // 正在观星的话，取下时要还的是观星以前的样子
-    const lent = gazing ? borrowed.current : { sky: null, chosen: undefined }
-    const [hadSky, hadChosen] = [lent.sky !== null && sky === 'clear' ? lent.sky : sky, lent.chosen !== undefined && chosen === 'night' ? lent.chosen : chosen]
     dissolve(() => {
       if (on) {
-        borrowed.current = { sky: null, chosen: undefined }
-        setGazing(false)
-        stage.gaze(false)
         before.current = () => {
-          setSky(hadSky)
+          setSky(sky)
           setSeason(season)
           setFestive(festive)
-          setChosen(hadChosen)
+          setChosen(chosen)
         }
         // 真实的天气、时间、季节和节日
         setSky('live')
@@ -307,6 +299,44 @@ export default function App() {
   useEffect(() => {
     if (stage && location.hash === '#hang') hang(true) // 网址末尾加 #hang 直接挂起来
   }, [stage])
+  /** 见山：楼群沉下去，或者升回来 */
+  function sink(on: boolean) {
+    stage?.finish()
+    setBare(on ? 1 : null)
+    stage?.reveal(on ? 1 : 0, calm() ? 1 : 4500)
+  }
+  function unroll() {
+    setTurning(false)
+    setTouring(false)
+    setFailed(null) // 展开以后不能再换城
+    stage?.finish()
+    setBrush(null)
+    setUnrolled(true)
+  }
+  function play(name: Play) {
+    setPanel(null)
+    if (name === 'crane') fly(true)
+    else if (name === 'handscroll') unroll()
+    else if (name === 'stars') gaze(true)
+    else if (name === 'land') sink(bare === null)
+    else hang(true)
+  }
+  /** 关掉资料卡、检测页，焦点回到打开它们的“更多” */
+  function closeCard() {
+    setPanel(null)
+    document.querySelector<HTMLElement>('nav [aria-expanded]:last-child')?.focus()
+  }
+  const carded = panel === 'info' || panel === 'check'
+  useEffect(() => {
+    if (!carded) return
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
+      closeCard()
+    }
+    document.addEventListener('keydown', press, true)
+    return () => document.removeEventListener('keydown', press, true)
+  }, [carded])
   const toggle = (name: Panel) => setPanel((open) => (open === name ? null : name))
   function openCheck() {
     // 检测时由检测页控制转动
@@ -336,7 +366,7 @@ export default function App() {
 
   return (
     <LangContext value={lang}>
-      <div style={colors as CSSProperties} className={`relative h-dvh overflow-hidden text-text ${unrolled ? 'desk' : 'bg-surface'}`}>
+      <div style={colors as CSSProperties} data-quiet={quiet || undefined} className={`relative h-dvh overflow-hidden text-text ${unrolled ? 'desk' : 'bg-surface'}`}>
         <div ref={sheet} className="absolute inset-0">
           {hanging && framed && <div aria-hidden className="matting" style={{ backgroundColor: style.mount }} />}
           {unrolled && <div aria-hidden className="mount" style={{ backgroundColor: style.mount }} />}
@@ -379,7 +409,7 @@ export default function App() {
         )}
         {hanging && <HangView framed={framed} onFramed={() => setFramed((on) => !on)} roaming={roaming} onRoaming={() => setRoaming((on) => !on)} onClose={() => hang(false)} />}
         {riding && stage && (
-          <RideView stage={stage} slot={slot} clear={panel === null} drawable={drawable} painting={painting} onPaint={() => setPainting((on) => !on)} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
+          <RideView stage={stage} slot={slot} clear={panel === null} drawable={drawable} onFrame={() => setPanel('poster')} onClose={() => fly(false)} />
         )}
 
         {!unrolled && <header className={`colophon ${brush ?? ''} ${hanging && framed ? 'm-[7vmin]' : ''} pointer-events-none absolute top-7 right-8 flex items-start gap-3.5 max-md:top-4 max-md:right-3.5 short:top-2 short:flex-col`}>
@@ -403,100 +433,46 @@ export default function App() {
           </div>
         </header>}
 
-        {!unrolled && !riding && !hanging && <nav aria-label={t.tools} className="absolute top-6 left-6 flex gap-1 rounded-sm bg-surface/88 p-1.5 max-md:top-3 max-md:left-3 max-md:max-w-[calc(100%-8.5rem)] max-md:flex-wrap max-md:gap-0 max-md:p-1 max-md:text-sm short:top-2 short:max-w-[calc(100%-10.5rem)] short:flex-wrap short:lang-en:max-w-[calc(100%-13rem)] short:lang-en:*:px-1.5! short:lang-en:*:text-[13px]!">
-          <button className="chip" aria-pressed={panel === 'cities'} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle('cities')}>
-            {t.cities}
-          </button>
-          <button className="chip" aria-pressed={panel === 'info'} onClick={() => toggle('info')}>
-            {t.info}
-          </button>
-          <button className="chip max-md:hidden disabled:opacity-45" disabled={gazing} aria-pressed={turning} onClick={() => setTurning((on) => !on)}>
-            {t.orbit}
-          </button>
-          <button className="chip" aria-pressed={touring} title={t.tourHint(TOUR_INTERVAL / 1000)} onClick={() => setTouring((on) => !on)}>
-            {t.tour}
-          </button>
-          <button
-            className="chip disabled:opacity-45"
-            disabled={!drawable}
-            aria-pressed={bare !== null}
-            title={t.landHint}
-            onClick={() => {
-              stage?.finish()
-              const next = bare === null ? 1 : null
-              setBare(next)
-              stage?.reveal(next ?? 0, calm() ? 1 : 4500)
-            }}
-          >
-            {t.land}
-          </button>
-          <button className="chip disabled:opacity-45" disabled={!drawable} aria-pressed={gazing} title={t.starsHint} onClick={() => gaze(!gazing)}>
-            {t.stars}
-          </button>
-          <button className="chip disabled:opacity-45" disabled={!drawable} title={t.rideHint} onClick={() => fly(true)}>
-            {t.ride}
-          </button>
-          <button className="chip disabled:opacity-45" disabled={!drawable} title={t.hangHint} onClick={() => hang(true)}>
-            {t.hang}
-          </button>
-          <button
-            className="chip disabled:opacity-45"
-            disabled={!drawable}
-            title={t.handscrollHint}
-            onClick={() => {
-              if (gazing) giveBack()
-              setGazing(false)
-              stage?.gaze(false)
-              setTurning(false)
-              setTouring(false)
-              setPanel(null)
-              setFailed(null) // 展开以后不能再换城
-              stage?.finish()
-              setBrush(null)
-              setUnrolled(true)
-            }}
-          >
-            {t.handscroll}
-          </button>
-          <button
-            className="chip"
-            aria-pressed={sounding}
-            title={t.soundHint}
-            onClick={() => {
+        {!unrolled && !riding && !hanging && (
+          <Menu
+            open={panel === 'plays' || panel === 'more' ? panel : null}
+            onOpen={setPanel}
+            choosing={panel === 'cities'}
+            onCities={() => toggle('cities')}
+            onFrame={() => setPanel('poster')}
+            gazing={gazing}
+            onLeave={() => gaze(false)}
+            ready={drawable}
+            onPlay={play}
+            turning={turning}
+            onTurning={() => setTurning((on) => !on)}
+            touring={touring}
+            tourHint={t.tourHint(TOUR_INTERVAL / 1000)}
+            onTouring={() => setTouring((on) => !on)}
+            sounding={sounding}
+            onSound={() => {
               const studio = openStudio()
               ambience.current ??= new Ambience(studio)
               setSounding((on) => !on)
             }}
-          >
-            {t.sound}
-          </button>
-          {sounding && <Volume className="mx-2 h-7 w-24 self-center max-md:mx-1 max-md:w-16" />}
-          <button className="chip disabled:opacity-45" disabled={!drawable} onClick={() => setPanel('poster')}>
-            {t.frame}
-          </button>
-          <button
-            className="chip"
-            lang={lang === 'zh' ? 'en' : 'zh-CN'}
-            aria-label={t.switchLabel}
-            title={t.switchLabel}
-            onClick={() => {
+            onInfo={() => setPanel('info')}
+            onCheck={openCheck}
+            onLang={() => {
               const next = lang === 'zh' ? 'en' : 'zh'
               setLang(next)
               rememberLang(next)
             }}
-          >
-            {t.switchTo}
-          </button>
-        </nav>}
+          />
+        )}
 
         {panel === 'info' && (
           <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
-            <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={() => setPanel(null)} onCheck={openCheck} />
+            <InfoPanel city={city} weather={weather} article={article} stats={stats} drawing={loading !== null} onClose={closeCard} onCheck={openCheck} />
           </div>
         )}
         {panel === 'check' && stage && !loading && stats && brush !== 'drawing' && (
           <div className="pointer-events-none absolute top-20 bottom-40 left-6 z-10 w-80 *:pointer-events-auto max-md:inset-x-3 max-md:top-24 max-md:bottom-10 max-md:w-auto short:top-2 short:bottom-2">
-            <CheckPanel stage={stage} onClose={() => setPanel(null)} />
+            <CheckPanel stage={stage} onClose={closeCard} />
           </div>
         )}
         {choosing && (
@@ -517,15 +493,15 @@ export default function App() {
                 setTouring(false) // 否则稍后会被巡游带走
                 visit(next)
               }}
-              onClose={() => {
+              onClose={(keyboard) => {
                 setPanel(null)
-                heading.current?.focus({ preventScroll: true })
+                if (keyboard) heading.current?.focus({ preventScroll: true })
               }}
             />
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-md:inset-x-2 max-md:bottom-12 short:bottom-6">
+        <div className="pointer-events-none absolute inset-x-4 bottom-8 grid grid-cols-[minmax(0,1fr)] justify-items-center gap-2.5 *:pointer-events-auto max-lg:bottom-11 max-md:inset-x-2 max-md:bottom-13 short:bottom-6">
           <div ref={setSlot} className="contents" />
           {(broken || (failed && !(hanging && stats))) && (
             <p role="alert" className="panel flex items-center gap-3 py-2 pr-2 pl-4">
@@ -562,7 +538,7 @@ export default function App() {
             </p>
           )}
           {bare !== null && !unrolled && !hanging && (
-            <label className="panel flex w-full max-w-md items-center gap-3 px-4 py-2">
+            <div className="chrome panel flex w-full max-w-md items-center gap-3 py-1.5 pr-1.5 pl-4">
               {t.buildingsShown}
               <input
                 type="range"
@@ -579,19 +555,24 @@ export default function App() {
                 }}
               />
               {t.landShown}
-            </label>
+              <button className="chip" onClick={() => sink(false)}>
+                {t.landBack}
+              </button>
+            </div>
           )}
           {unrolled && (sounding || listening) && (
-            <label className="panel flex w-full max-w-xs items-center gap-3 px-4 py-1.5 md:hidden">
+            <label className="chrome panel flex w-full max-w-xs items-center gap-3 px-4 py-1 md:hidden">
               {t.volume}
               <Volume className="h-7 flex-1" />
             </label>
           )}
-          {!hanging && (!riding || painting) && <Controls
+          {!hanging && <Desk
             city={city}
+            covered={panel !== null || choosing}
             style={style}
             onStyle={(next: Style) => next !== style && dissolve(() => setStyle(next))}
             sky={sky}
+            report={weatherText}
             onSky={setSky}
             season={season}
             onSeason={(next) => next !== season && dissolve(() => setSeason(next))}

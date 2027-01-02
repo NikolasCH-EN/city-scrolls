@@ -3,7 +3,8 @@ import { sealOf, type City } from '../data/cities'
 import { cityName, countryName, formatCoords, TEXT, weatherName, type Lang } from '../i18n'
 import { formatHour, lunarDate, period, toDate } from '../scene/sun'
 import { termOf, type Season } from '../scene/season'
-import type { Style } from '../scene/styles'
+import { contrast } from '../scene/look'
+import { RED, type Style } from '../scene/styles'
 import type { Signet } from './signet'
 import { hanDigits, hanNumber, hanTemperature } from './han'
 
@@ -88,7 +89,7 @@ export function posterData({ lang, city, hour, season, weather: w, live, stars, 
       ink: colors['--ink'],
       silk: style.mount,
       onPicture: [colors['--accent'], colors['--on-accent']],
-      onPaper: style.accent,
+      onPaper: contrast(style.accent[0], '#f5efe0') < 3 ? RED : style.accent, // 金和贝色盖在白纸上看不见
     },
   }
 }

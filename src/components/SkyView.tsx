@@ -51,7 +51,7 @@ export default function SkyView({ stage, slot, onClose }: Props) {
   // 点过别的按钮以后，焦点不在星空上，键盘照样能用
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).matches?.('input, [role=option], [role=listbox]')) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || document.querySelector('dialog[open]') || (e.target as HTMLElement).matches?.('input, [role=option], [role=listbox]')) return
       const turns: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }
       if (turns[e.key]) stage.turnSky(...turns[e.key])
       else if (e.key === '+' || e.key === '=') stage.zoomSky(0.85)
@@ -184,7 +184,7 @@ export default function SkyView({ stage, slot, onClose }: Props) {
         <div ref={ring} aria-hidden className="pointer-events-none absolute top-0 left-0 size-7 rounded-full border border-accent opacity-0" />
       </div>
       {slot && createPortal(
-      <section aria-label={t.stars} className="panel w-64 px-4 py-3 max-md:w-full max-md:max-w-sm max-md:px-3 max-md:py-2 md:fixed md:top-20 md:left-6 short:top-14! short:py-2">
+      <section aria-label={t.stars} className={`${chosen || failed ? '' : 'chrome'} panel w-64 px-4 py-3 max-md:w-full max-md:max-w-sm max-md:px-3 max-md:py-2 md:fixed md:top-20 md:left-6 short:top-14! short:py-2`}>
         <p className="text-sm text-sub">
           <span ref={compass} />
         </p>

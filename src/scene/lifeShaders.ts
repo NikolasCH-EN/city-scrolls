@@ -119,7 +119,7 @@ void main(){
   float a = exp(-x * x * 1.6) * smoothstep(0., .05, y) * pow(1. - y, 1.2) * smoothstep(.12, .62, curl);
   a *= vShow * 1.1 * shown(vDist, 14., 12.);
   if (a < .004) discard;
-  vec3 tone = uMode == 4 ? mix(uGold, uWhite, .4) : uMode == 1 ? mix(uInk, uWhite, .52) : mix(uWhite, uMist, .25) * mix(vec3(1), uLight, .5);
+  vec3 tone = LACQUER ? mix(uGold, uWhite, .4) : uMode == 1 ? mix(uInk, uWhite, .52) : mix(uWhite, uMist, .25) * mix(vec3(1), uLight, .5);
   a *= uMode == 1 ? .6 : 1.;
   outColor = vec4(tone * a, a);
 }
@@ -165,7 +165,7 @@ void main(){
   a = max(a, smoothstep(w * 1.5, 0., length(vec2(vUv.x * 1.25, vUv.y + .12)) - .15));
   a *= vShow * shown(vDist, 0., 4.) * (vGull > .5 ? .95 : .85);
   if (a < .01) discard;
-  vec3 tone = vGull > .5 ? mix(uWhite, vec3(1), .5) : uMode == 4 ? uGold : uInk;
+  vec3 tone = vGull > .5 ? mix(uWhite, vec3(1), .5) : LACQUER ? uGold : uInk;
   outColor = vec4(tone * a, a);
 }
 `

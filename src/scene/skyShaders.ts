@@ -39,7 +39,7 @@ void main(){
   float hollow = uChart * step(.5, vKind) * step(5.5 * uScale, vSize);
   disc *= 1. - hollow * .75 * smoothstep(edge - 1. * uScale, edge - 1.8 * uScale, r) * smoothstep(edge * .3, edge * .42, r);
   vec3 tone = mix(vec3(.82, .9, 1.), vec3(1., .72, .45), smoothstep(-.1, 1.7, vTint));
-  tone = mix(tone, mix(uGold, vec3(1), .25), uMode == 4 ? .8 : .3);
+  tone = mix(tone, mix(uGold, vec3(1), .25), LACQUER ? .8 : .3);
   float a = disc * vShow * open();
   if (a < .01) discard;
   outColor = vec4(tone * a, a * .8);

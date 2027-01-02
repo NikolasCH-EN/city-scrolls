@@ -5,7 +5,7 @@ export type Tint = Record<
 >
 
 export interface Style {
-  id: 'qinglu' | 'ink' | 'dunhuang' | 'porcelain' | 'lacquer'
+  id: 'qinglu' | 'ink' | 'dunhuang' | 'porcelain' | 'lacquer' | 'rubbing' | 'nacre'
   seal: string // 印章上的字
   accent: [background: string, text: string] // 界面按钮的选中色
   mount: string // 装裱用的绫子
@@ -14,7 +14,7 @@ export interface Style {
   brush: { stroke: number; ripple: number; line: number; dry: number; mist: number; cloud: number }
 }
 
-const RED: Style['accent'] = ['#b5382a', '#f6e9d2']
+export const RED: Style['accent'] = ['#b5382a', '#f6e9d2']
 
 function tints(noon: Tint, dawn: Partial<Tint>, dusk: Partial<Tint>, night: Partial<Tint>): Style['tints'] {
   return { noon, dawn: { ...noon, ...dawn }, dusk: { ...noon, ...dusk }, night: { ...noon, ...night } }
@@ -104,6 +104,39 @@ export const STYLES: Style[] = [
         mist: '#2a1712', sky: '#0d0908', silk: '#1a110e', white: '#2e1d16', ochre: '#2b1813', green: '#14100f', blue: '#0a0808',
         water: '#070505', red: '#8d3a1e', ink: '#c9983f', gold: '#ffdf94',
       },
+    ),
+  },
+  {
+    id: 'rubbing',
+    seal: '金石永寿',
+    mount: '#8d8778',
+    accent: RED,
+    brush: { stroke: 1.1, ripple: 0.6, line: 1.35, dry: 0.35, mist: 0.8, cloud: 0.7 },
+    // 四种拓法：清晨是淡墨的蝉翼拓，白天是乌金拓，黄昏是朱拓
+    tints: tints(
+      {
+        mist: '#4a4743', sky: '#1f1d1c', light: '#ffffff', shade: '#6b6967', silk: '#282523', white: '#3a3633', ochre: '#23201e',
+        green: '#1f1e1c', blue: '#151413', red: '#b5372a', water: '#1a1817', ink: '#f2ebdb', gold: '#e9d9b0', sun: '#c23e2e', petal: '#7a746c', maple: '#57504a',
+      },
+      { mist: '#b3ac9d', sky: '#8f897c', silk: '#857f73', white: '#948d80', ochre: '#7b7468', green: '#6a655b', blue: '#57534b', water: '#736d62', ink: '#f6f1e5', petal: '#b8b0a2' },
+      { mist: '#b4523d', sky: '#7d2417', silk: '#8a2a1c', white: '#9c3a29', ochre: '#84281a', green: '#741f12', blue: '#5f170c', red: '#2a0f0a', water: '#6b1c10', ink: '#f8e6d0', sun: '#f6dfc4', petal: '#c46a52', maple: '#a2402c' },
+      { mist: '#2c2b2d', sky: '#0f0f10', silk: '#1d1c1d', white: '#262526', ochre: '#1b1918', green: '#161616', blue: '#0e0e0f', water: '#121213', ink: '#cfc7b4', gold: '#f0cd7c' },
+    ),
+  },
+  {
+    id: 'nacre',
+    seal: '流光溢彩',
+    mount: '#1f2a2c',
+    accent: ['#bfe3da', '#14201e'],
+    brush: { stroke: 0.6, ripple: 0.75, line: 0.9, dry: 0.15, mist: 0.75, cloud: 0.6 },
+    tints: tints(
+      {
+        mist: '#2a2322', sky: '#120e0e', light: '#ffffff', shade: '#8a8a94', silk: '#1b1515', white: '#2b2424', ochre: '#231a18',
+        green: '#16201d', blue: '#0f1419', red: '#c9452f', water: '#0d0b0c', ink: '#c9a45a', gold: '#ffe0a0', sun: '#ece6da', petal: '#f0c0cc', maple: '#d98a5a',
+      },
+      { mist: '#27313c', sky: '#131b25' },
+      { mist: '#4a2622', sky: '#1f0f10' },
+      { mist: '#15141b', sky: '#060608', ink: '#a98a4c', water: '#070608' },
     ),
   },
 ]

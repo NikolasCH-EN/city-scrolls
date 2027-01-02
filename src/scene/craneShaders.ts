@@ -68,7 +68,7 @@ void main(){
 
   float lit = sunlight(vWorld, n);
   vec3 color = wash(paint, mix(lit, 1., .25));
-  if (uMode == 4 && vPart < 6.5) color = mix(color, uGold, dot(paint, vec3(.333)) * .45); // 漆器上用金粉画鹤
+  if (LACQUER && vPart < 6.5) color = mix(color, uGold, dot(paint, vec3(.333)) * .45); // 漆器上用金粉画鹤
   color = mix(color, paint * .8, uNight * (vPart > 6.5 ? .5 : .3)); // 夜里留一点白，才看得见
   color = mix(color, mix(uGold, vec3(1), .35), glow * uNight);
   color += uGold * uNight * .5 * exp(-pow(distance(vRest, vec3(2.9, 2.5, 1.7)) * .55, 2.)) * step(vPart, 9.5); // 灯照亮身边

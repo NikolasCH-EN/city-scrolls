@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useDismiss } from '../hooks/useDismiss'
 import { useText } from '../i18n'
 import SignetInput from './SignetInput'
 import Volume from './Volume'
@@ -47,6 +48,8 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
   const [listening, setListening] = useState(false)
   const [height, setHeight] = useState(0)
   const [sealing, setSealing] = useState(false) // 正在刻私章
+  const tools = useRef<HTMLDivElement>(null)
+  useDismiss(tools, sealing, () => setSealing(false))
   const [playing, setPlaying] = useState(false)
   const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle')
   const metre = height / TALL // 一米在屏幕上是多少像素
@@ -298,7 +301,7 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
           if (step && scroll) {
             e.preventDefault()
             advance(step * 90)
-          } else if (e.key === 'Escape') onClose()
+          } else if (e.key === 'Escape' && !e.defaultPrevented) onClose()
         }}
       >
         <canvas ref={head} aria-hidden className="absolute top-0 left-0 h-full" style={{ width: HEAD * metre }} />
@@ -307,7 +310,8 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
       </div>
       <div ref={roller} aria-hidden className="roller" />
 
-      <nav aria-label={t.handscroll} className="absolute top-3 left-6 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-sm bg-surface/88 p-1 max-md:left-3 max-md:text-sm max-md:overflow-x-auto max-[430px]:*:px-1.5! max-[389px]:lang-en:*:px-1! short:top-1">
+      <div ref={tools}>
+      <nav aria-label={t.handscroll} className="chrome absolute top-3 left-6 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-sm bg-surface/93 p-1 max-md:left-3 max-md:text-sm max-md:overflow-x-auto max-[430px]:*:px-1.5! max-[430px]:lang-en:*:text-[13px]! max-[389px]:lang-en:*:px-1! short:top-1">
         <button className="chip" onClick={onClose}>
           {t.rollUp}
         </button>
@@ -331,7 +335,7 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
         <button className="chip disabled:opacity-45" aria-pressed={pairing} disabled={saving === 'busy'} title={t.pairHint} onMouseDown={(e) => e.preventDefault()} onClick={onPair}>
           {t.pair}
         </button>
-        <button className="chip" aria-pressed={sealing} title={t.signetLabel} onClick={() => setSealing((on) => !on)}>
+        <button className="chip" aria-expanded={sealing} title={t.signetLabel} onClick={() => setSealing((on) => !on)}>
           {t.signet}
         </button>
         <button className="chip disabled:opacity-45" disabled={saving === 'busy' || waiting} onClick={save}>
@@ -359,10 +363,11 @@ export default function ScrollView({ stage, partner, data, signet, onSignet, she
         />
       </nav>
       {sealing && (
-        <div className="panel absolute top-16 left-6 z-30 w-64 p-3 max-md:left-3 short:top-12" onKeyDown={(e) => (e.key === 'Escape' || (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing)) && setSealing(false)}>
+        <div className="panel absolute top-16 left-6 z-30 w-64 p-3 max-md:left-3 short:top-12" onKeyDown={(e) => e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing && setSealing(false)}>
           <SignetInput signet={signet} onChange={onSignet} />
         </div>
       )}
+      </div>
     </>
   )
 }

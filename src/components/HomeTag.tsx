@@ -55,7 +55,7 @@ export default function HomeTag({ stage, slot, choosing }: Props) {
         <span className="h-5 w-px bg-accent" />
       </div>
       {choosing && !settled && slot && createPortal(
-        <p role="status" className="panel flex max-w-xl items-center gap-3 py-1.5 pr-1.5 pl-4 text-sm leading-relaxed">
+        <p role="status" className="chrome panel flex max-w-xl items-center gap-3 py-1.5 pr-1.5 pl-4 text-sm leading-relaxed">
           {housed ? t.homePick : t.homeMissing}
           {housed && (
             <button className="chip bg-accent text-on-accent" onClick={() => setSettled((stage.settled = true))}>
