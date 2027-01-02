@@ -457,8 +457,7 @@ export default function App() {
             }}
             onInfo={() => setPanel('info')}
             onCheck={openCheck}
-            onLang={() => {
-              const next = lang === 'zh' ? 'en' : 'zh'
+            onLang={(next) => {
               setLang(next)
               rememberLang(next)
             }}

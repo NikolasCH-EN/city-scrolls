@@ -5,8 +5,7 @@ export type Lang = 'zh' | 'en'
 
 const zh = {
   title: '城市长卷',
-  switchTo: 'EN',
-  switchLabel: 'Switch to English',
+  language: '语言 / Language',
   tools: '工具',
   cities: '城市',
   plays: '玩法',
@@ -195,8 +194,7 @@ const zh = {
 
 const en: typeof zh = {
   title: 'City Scrolls',
-  switchTo: '中文',
-  switchLabel: '切换到中文',
+  language: 'Language / 语言',
   tools: 'Tools',
   cities: 'Cities',
   plays: 'Explore',

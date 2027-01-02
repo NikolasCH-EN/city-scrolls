@@ -1,8 +1,10 @@
 import { useRef } from 'react'
 import { useDismiss } from '../hooks/useDismiss'
-import { useText } from '../i18n'
+import { useText, type Lang } from '../i18n'
 import Card from './Card'
 import Volume from './Volume'
+
+const LANGS: [Lang, string][] = [['zh', '中文'], ['en', 'EN']]
 
 export type Play = 'crane' | 'handscroll' | 'stars' | 'land' | 'hang'
 
@@ -25,7 +27,7 @@ interface Props {
   onSound: () => void
   onInfo: () => void
   onCheck: () => void
-  onLang: () => void
+  onLang: (lang: Lang) => void
 }
 
 /** 左上角的菜单：常用的直接放着，其余收进“玩法”和“更多” */
@@ -43,35 +45,36 @@ export default function Menu({ open, onOpen, choosing, onCities, onFrame, gazing
   ]
   return (
     <nav ref={root} aria-label={t.tools} className="chrome">
-      <div className="absolute top-6 left-6 flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:top-3 max-md:left-3 max-md:gap-0 max-md:p-1 max-[429px]:*:px-2! max-[429px]:lang-en:*:px-1.5! short:top-2">
-        {/* 按下时不抢焦点，否则城市列表先失焦关掉，松手又打开 */}
-        <button className="chip" aria-pressed={choosing} onMouseDown={(e) => e.preventDefault()} onClick={onCities}>
-          {t.cities}
-        </button>
-        {gazing ? (
-          <button className="chip bg-accent text-on-accent" onClick={onLeave}>
-            {t.leaveSky}
+      {/* 手机上语言开关放在菜单下面，横屏又排回一行 */}
+      <div className="absolute top-6 left-6 flex items-start gap-2 max-md:top-3 max-md:left-3 max-md:flex-col short:top-2 short:flex-row">
+        <div className="flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:p-1">
+          {/* 按下时不抢焦点，否则城市列表先失焦关掉，松手又打开 */}
+          <button className="chip" aria-pressed={choosing} onMouseDown={(e) => e.preventDefault()} onClick={onCities}>
+            {t.cities}
           </button>
-        ) : (
-          <button className="chip" aria-expanded={open === 'plays'} onClick={() => flip('plays')}>
-            {t.plays}
+          {gazing ? (
+            <button className="chip bg-accent text-on-accent" onClick={onLeave}>
+              {t.leaveSky}
+            </button>
+          ) : (
+            <button className="chip" aria-expanded={open === 'plays'} onClick={() => flip('plays')}>
+              {t.plays}
+            </button>
+          )}
+          <button className="chip disabled:opacity-45" disabled={!ready} onClick={onFrame}>
+            {t.frame}
           </button>
-        )}
-        <button className="chip disabled:opacity-45" disabled={!ready} onClick={onFrame}>
-          {t.frame}
-        </button>
-        <button data-more className="chip" aria-expanded={open === 'more'} onClick={() => flip('more')}>
-          {t.more}
-        </button>
-        <button
-          className="chip relative before:absolute before:inset-y-2 before:-left-px before:w-px before:bg-text/22"
-          lang={lang === 'zh' ? 'en' : 'zh-CN'}
-          aria-label={t.switchLabel}
-          title={t.switchLabel}
-          onClick={onLang}
-        >
-          {t.switchTo}
-        </button>
+          <button data-more className="chip" aria-expanded={open === 'more'} onClick={() => flip('more')}>
+            {t.more}
+          </button>
+        </div>
+        <div role="group" aria-label={t.language} className="flex gap-0.5 rounded-sm bg-surface/93 p-1.5 max-md:p-1">
+          {LANGS.map(([id, name]) => (
+            <button key={id} className="chip" lang={id === 'zh' ? 'zh-CN' : 'en'} aria-pressed={id === lang} onClick={() => onLang(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
 
       {open === 'plays' && (
