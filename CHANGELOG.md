@@ -21,7 +21,12 @@
 - Your own seal: type a name, in Chinese or Latin letters, and stamp it in red or white characters on posters and handscrolls
 - Hang the painting: full screen with no buttons, following the real time, weather, season and festivals, with an optional wooden frame and a new city every ten minutes if you like. Add `#hang` to the address to start this way
 - Fixed spikes in the terrain of central Hong Kong, where building heights had leaked into the elevation data
-- A performance check, under About or by adding `#check` to the address
+- A performance check, under More or by adding `#check` to the address
+- Two new styles. Rubbing looks like a print taken from carved stone, in pale ink at dawn, black at noon and vermilion at dusk. Nacre is mother-of-pearl set in black lacquer, and its colours shift as the view turns
+- A new interface that leaves the painting more room: four menu buttons at the top, and style, time and weather on a small desk at the bottom
+- A dial for time and season: drag the sun or moon around the twelve traditional hours, and tap the outer ring for a season
+- The buttons fade away after a few quiet seconds and return when you move
+- The handscroll is taller on desktop
 
 - 京都、伦敦、巴黎这类矮楼密集的城市，远看不再是一片墨点，能看出屋顶和街巷；以前没画出来的房子，现在在地面上染出屋顶
 - 16 座城市补上了一眼能认出的地标：长江索道和穿楼的李子坝轻轨、鼓楼和祈年殿、大本钟和伦敦眼、巴黎圣母院和圣心堂、金门大桥等
@@ -42,7 +47,12 @@
 - 私章：输入名字，中文、英文都行，刻成朱文或白文印章，盖在装裱和长卷上
 - 挂画：全屏，不留按钮，跟着真实的时间、天气、季节和节日变化，可以镶木框，也可以每十分钟换一座城；网址末尾加 `#hang` 直接挂起来
 - 修好香港中环地形的尖刺（高程数据混进了楼高）
-- 性能检测页：在“资料”底部打开，或在网址末尾加 `#check`
+- 性能检测页：在“更多”里打开，或在网址末尾加 `#check`
+- 两种新画法。碑拓像从石碑上拓下来的，清晨淡墨、正午乌金、黄昏朱拓；螺钿是黑漆嵌贝，镜头一转，光彩跟着变
+- 新界面，给画面留出更多地方：顶上四个按钮，画风、时辰、天气收在底部的案头
+- 时辰盘：拖着日月走过十二时辰，点外圈换季节
+- 几秒没有动静，按钮自己隐去，动一下又回来
+- 电脑上的长卷画心更高了
 
 ## 1.0.0 · 2026-12-29
 

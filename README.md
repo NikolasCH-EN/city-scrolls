@@ -11,13 +11,13 @@ The sun and moon follow local time. When fog settles on the river, it settles in
 
 [![Deploy](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml/badge.svg)](https://github.com/NikolasCH-EN/city-scrolls/actions/workflows/deploy.yml)
 
-<img src="docs/images/hero.webp" alt="Chongqing shown in five styles in turn: blue-green, ink wash, Dunhuang, porcelain and lacquer" width="100%">
+<img src="docs/images/hero.webp" alt="Chongqing shown in seven styles in turn: blue-green, ink wash, Dunhuang, porcelain, lacquer, stone rubbing and mother-of-pearl" width="100%">
 
-<sub>One city, one noon, five ways to paint it</sub>
+<sub>One city, one noon, seven ways to paint it</sub>
 
 </div>
 
-## Five styles
+## Seven styles
 
 These are not colour filters. Each style has its own brushwork, water, clouds and surface.
 
@@ -25,7 +25,8 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 | :---: | :---: |
 | <img src="docs/images/qinglu.jpg" alt="Sydney Harbour in the blue-green style"><br>**Blue-Green** · Azurite and malachite, after *A Thousand Li of Rivers and Mountains* | <img src="docs/images/ink.jpg" alt="Shanghai in morning fog, ink wash style"><br>**Ink Wash** · Shades of black bleeding into paper |
 | <img src="docs/images/dunhuang.jpg" alt="The Forbidden City at dusk, Dunhuang style"><br>**Dunhuang** · Cave-mural earth red and green, gently flaking | <img src="docs/images/porcelain.jpg" alt="Hong Kong at night, porcelain style"><br>**Porcelain** · Cobalt blue under glaze |
-| <img src="docs/images/lacquer.jpg" alt="Manhattan at dusk, lacquer style"><br>**Lacquer** · Gold lines on red lacquer | <img src="docs/images/snow.jpg" alt="Beijing in snow, ink wash style"><br>**When it snows** · Snow gathers on roofs and hills |
+| <img src="docs/images/lacquer.jpg" alt="Manhattan at dusk, lacquer style"><br>**Lacquer** · Gold lines on red lacquer | <img src="docs/images/rubbing.jpg" alt="Hong Kong at dusk as a vermilion stone rubbing"><br>**Rubbing** · White lines lifted from carved stone, pits and cracks included. Pale ink at dawn, black at noon, vermilion at dusk |
+| <img src="docs/images/nacre.jpg" alt="Shanghai at noon in mother-of-pearl on black lacquer"><br>**Nacre** · Shell set in black lacquer. Its colours shift as you turn the view | <img src="docs/images/snow.jpg" alt="Beijing in snow, ink wash style"><br>**When it snows** · Snow gathers on roofs and hills |
 
 ## What you can do
 
@@ -46,6 +47,7 @@ These are not colour filters. Each style has its own brushwork, water, clouds an
 - **Take one home.** Mount the view as a hanging scroll, album leaf or round fan and save it as a high-resolution image. The whole handscroll can be saved too.
 - **Let it drift.** Orbit slowly, or tour a new city every 40 seconds.
 - **Read it in English or Chinese.** The English version keeps the vertical Chinese title and seals.
+- **Just look.** Leave the mouse alone for a few seconds and the buttons fade away. Move it and they come back.
 - **Use a phone.** Resolution drops automatically when a device struggles, to keep motion smooth.
 
 ## Painted stroke by stroke
@@ -130,7 +132,7 @@ Your own street, with your own seal. This one is 221B Baker Street:
 - [x] **Showpieces**: cities painted stroke by stroke, the land without its buildings, the skyline played on a guqin, rain and river sounds, two cities in one scroll
 - [x] **Heaven and earth**: seasons and solar terms, boats, geese, smoke, traffic and fireworks, the real night sky with the Chinese constellations
 - [x] **Step inside**: ride a crane, paint the streets around your home, personal seals, wall-art mode
-- [ ] **A fresh look**: a simpler interface that leaves more room for the painting, and new painting styles
+- [x] **A fresh look**: a simpler interface that leaves more room for the painting, a clock dial for the hours and seasons, and two new styles, stone rubbing and mother-of-pearl
 - [ ] **Dotting the dragon's eyes**: wake a dragon hidden in the rain clouds, a scroll that runs from dawn to midnight, a city that rises from an open book
 - [ ] **Sharing**: poems, short videos, phone wallpapers, links that restore a view
 - [ ] **Street life**: people, stalls and festivals up close, and a slider that raises the sea
@@ -146,7 +148,7 @@ flowchart LR
   B --> C[Build in a worker<br>hills, water, buildings, bridges, trees]
   C --> D[Pass 1: colour<br>normals, IDs, distance]
   D --> E[Pass 2: ink lines<br>mist and sky]
-  E --> F[Paper, silk, porcelain<br>or lacquer finish]
+  E --> F[Paper, silk, porcelain,<br>lacquer or stone finish]
 ```
 
 The ink lines are not textures. They are drawn live wherever one object meets another, a surface turns, or the depth jumps, so they follow the camera.
